@@ -68,6 +68,21 @@ configuration:
     description: >-
       Enable Codex memories at startup. Off leaves any saved /memories choice
       unchanged.
+  home_assistant_mcp_required:
+    name: Require Home Assistant MCP token
+    description: >-
+      Start only after the Home Assistant MCP token is accepted and tools are
+      discovered. Off keeps optional OAuth. Restart after changing it.
+  home_assistant_mcp_url:
+    name: Home Assistant MCP Main URL
+    description: >-
+      Used only in token mode. Leave empty for the standard local Home Assistant
+      URL, or enter your HTTPS Main URL from Settings → System → AI.
+  home_assistant_mcp_token:
+    name: Home Assistant MCP token
+    description: >-
+      Create a long-lived access token in your Home Assistant profile. Paste it
+      here, not in the terminal or chat. Used only in token mode.
   home_assistant_control:
     name: Allow Home Assistant control actions
     description: >-

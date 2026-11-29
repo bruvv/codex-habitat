@@ -37,6 +37,9 @@ away and back does not.
 | **Confirm reload actions** | On | Instructs Codex to request approval before reloads. Off removes the extra conversational confirmation for requested changes, not Codex's command approval policy. |
 | **Context7 documentation** | On | Hosted library/framework documentation lookups, without a required API key. |
 | **Context7 API key (optional)** | Empty | Paste a key for higher limits; leave empty for anonymous access. |
+| **Require Home Assistant MCP token** | Off | When on, Habitat refuses to start until the Home Assistant token works and MCP tools are available. |
+| **Home Assistant MCP Main URL** | Empty | Used only in token mode. Leave empty for the standard local URL, or enter the HTTPS Main URL from Home Assistant. |
+| **Home Assistant MCP token** | Empty | Paste a Home Assistant long-lived access token. Used only in token mode. |
 | **Codex memories** | Off | Enables memories at startup. Off leaves any saved `/memories` choice unchanged. |
 | **Terminal file transfer** | Off | Enables uploads/downloads with `trz`/`tsz`. Can interfere with long pastes; leave off unless needed. |
 | **Allow Home Assistant control actions** | Off | Enables configuration checks and supported reloads through the helper. |
@@ -117,12 +120,43 @@ The server is optional at startup. An existing Codex MCP entry named
    hostname, TLS, or port, configure the URL shown by Home Assistant as your
    saved `homeassistant` entry instead.
 
-The OAuth login and Home Assistant's exposure settings control this connection,
-not the add-on's **Allow Home Assistant control actions** switch. Continue to
-edit `configuration.yaml` and its includes as usual. Use `codex-habitat-ha check`
+#### Require MCP with a long-lived access token
+
+Use this mode if you want Habitat to start only with a working MCP connection.
+It does not change OpenAI sign-in, and it is off by default.
+
+1. Enable **Model Context Protocol** and configure its **Main URL** as above.
+   For least privilege, select **Device control** and **Read-only**. If using a
+   dedicated non-administrator account, also turn off **Require an administrator
+   account** for the Main URL; the **Home Assistant** tool set requires admin.
+2. In Home Assistant, open your [profile's Security page][ha-security] and
+   create a **Long-lived access token** from the account you want Habitat to use.
+3. In Habitat's **Configuration**, paste it into **Home Assistant MCP token**.
+   Leave **Home Assistant MCP Main URL** empty for the standard local URL, or
+   paste your HTTPS Main URL if your host or port differs. Use the local HTTP
+   default only on a trusted local network. Do not use an individual tool URL
+   such as `/api/mcp/assist`.
+4. Turn on **Require Home Assistant MCP token**, save, and restart. Habitat
+   checks authentication and discovers MCP tools before starting the web
+   terminal. In Codex, `/mcp` lists the connection as `habitat_homeassistant`.
+   A saved `homeassistant` entry is inactive in token mode but not edited or
+   deleted. The name `habitat_homeassistant` is reserved for Habitat.
+
+No `/mcp login` is needed in token mode. If the token is missing or rejected,
+Home Assistant is unreachable, or no tools are available, check Habitat's
+**Log** tab and correct the setting. Turn token mode off if you need the terminal
+while Home Assistant is unavailable. Revoke or rotate the token in Home Assistant
+and restart Habitat after replacing it. The masked field is not a vault: protect
+add-on configuration and backups. A token carries the account's permissions
+outside MCP too; **Read-only** applies to the MCP Main URL, not the token itself.
+
+Home Assistant's MCP exposure settings control both authentication modes, not
+the add-on's **Allow Home Assistant control actions** switch. Continue to edit
+`configuration.yaml` and its includes as usual. Use `codex-habitat-ha check`
 and `codex-habitat-ha reload` to validate and apply YAML changes. YAML reloads
 validate the configuration again immediately before the service call.
 
+[ha-security]: https://my.home-assistant.io/redirect/profile_security
 [ha-mcp]: https://www.home-assistant.io/integrations/mcp_server/#example-codex
 
 ### Command-line helper

@@ -81,8 +81,18 @@ fi
 
 CODEX_ARGS=(--config "${CODEX_HABITAT_CONFIG_OVERRIDE}")
 
-# Supply a session default without replacing a saved URL or opt-out.
-if ! codex mcp get homeassistant >/dev/null 2>&1; then
+if [ -n "${CODEX_HABITAT_REQUIRED_MCP_CONFIG:-}" ]; then
+  # CLI overrides merge tables. Do not mix token mode with saved headers or auth.
+  if codex mcp get habitat_homeassistant >/dev/null 2>&1; then
+    printf '%s\n' 'Codex Habitat: habitat_homeassistant is reserved for token mode. Rename the saved MCP entry.' >&2
+    exit 1
+  fi
+  CODEX_ARGS+=(--config "${CODEX_HABITAT_REQUIRED_MCP_CONFIG}")
+  if codex mcp get homeassistant >/dev/null 2>&1; then
+    CODEX_ARGS+=(--config 'mcp_servers.homeassistant.enabled=false')
+  fi
+elif ! codex mcp get homeassistant >/dev/null 2>&1; then
+  # Supply a session default without replacing a saved URL or opt-out.
   CODEX_ARGS+=(--config 'mcp_servers.homeassistant={url="http://homeassistant.local:8123/api/mcp", required=false}')
 fi
 
@@ -134,6 +144,15 @@ fi
 # saved in config.toml applies. Any other value overrides it for new sessions.
 if [ -n "${CODEX_HABITAT_REASONING_EFFORT:-}" ] && [ "${CODEX_HABITAT_REASONING_EFFORT}" != "default" ]; then
   CODEX_ARGS+=(--config "model_reasoning_effort=\"${CODEX_HABITAT_REASONING_EFFORT}\"")
+fi
+
+if [ -n "${CODEX_HABITAT_REQUIRED_MCP_CONFIG:-}" ]; then
+  set +x
+  if ! CODEX_HABITAT_MCP_TOKEN="$(jq -er '.home_assistant_mcp_token | strings | select(length > 0 and (test("[^A-Za-z0-9._~-]") | not))' /data/options.json 2>/dev/null)"; then
+    printf '%s\n' 'Codex Habitat: could not read the required Home Assistant MCP token. Check Configuration and restart the add-on.' >&2
+    exit 1
+  fi
+  export CODEX_HABITAT_MCP_TOKEN
 fi
 
 if [ "${TERMINAL_MODE}" = "inline" ]; then

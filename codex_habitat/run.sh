@@ -7,6 +7,27 @@ readonly TERMINAL_INDEX="/tmp/codex-habitat-terminal.html"
 mkdir -p "${CODEX_DATA_DIR}"
 export CODEX_HOME="${CODEX_DATA_DIR}"
 
+unset CODEX_HABITAT_REQUIRED_MCP_CONFIG CODEX_HABITAT_MCP_TOKEN
+MCP_REQUIRED="$(bashio::config 'home_assistant_mcp_required' 'false')"
+case "${MCP_REQUIRED}" in
+  true)
+    if (cd /homeassistant && codex mcp get habitat_homeassistant >/dev/null 2>&1); then
+      bashio::log.error "habitat_homeassistant is reserved for token mode. Rename the saved MCP entry."
+      exit 1
+    fi
+    # Supervisor writes the validated options file before starting the container.
+    # Only the connection config, not its bearer token, goes to ttyd and tmux.
+    CODEX_HABITAT_REQUIRED_MCP_CONFIG="$(node /usr/local/bin/codex-habitat-mcp.mjs /data/options.json)" || exit 1
+    export CODEX_HABITAT_REQUIRED_MCP_CONFIG
+    bashio::log.info "Verified Home Assistant MCP token and tool discovery."
+    ;;
+  false) ;;
+  *)
+    bashio::log.error "Could not read the Require Home Assistant MCP token setting."
+    exit 1
+    ;;
+esac
+
 FONT_SIZE="$(bashio::config 'terminal_font_size')"
 SCROLLBACK="$(bashio::config 'terminal_scrollback')"
 THEME="$(bashio::config 'terminal_theme')"

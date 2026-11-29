@@ -80,6 +80,7 @@ COPY session.sh /usr/local/bin/codex-habitat-session
 COPY AGENTS.md.template /usr/local/share/codex-habitat/AGENTS.md.template
 COPY codex-habitat-ha /usr/local/bin/codex-habitat-ha
 COPY codex-habitat-bluetooth.mjs codex-habitat-registry.mjs codex-habitat-dashboard.mjs codex-habitat-diagnostics.mjs /usr/local/bin/
+COPY codex-habitat-mcp.mjs /usr/local/bin/
 COPY tmux.conf /etc/codex-habitat-tmux.conf
 RUN chmod 0755 /run.sh /usr/local/bin/codex-habitat-session /usr/local/bin/codex-habitat-ha \
   && mkdir -p /homeassistant /config/codex

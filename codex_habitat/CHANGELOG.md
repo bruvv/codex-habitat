@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.9.0
+
+- Add opt-in Home Assistant MCP token mode. Habitat verifies authentication and tool discovery before starting, while optional OAuth remains the default.
+
 ## 1.8.0
 
 - Load a default automation-first guide in every new Codex session. Diagnose, change, and verify automations in any language without overwriting local instruction files.
