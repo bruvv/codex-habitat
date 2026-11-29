@@ -16,7 +16,7 @@ function check(result, status = 0, pattern) {
 }
 function shell(args, overrides = {}) {
   return spawnSync('bash', [join(root, 'codex-habitat-ha'), ...args], {
-    encoding:'utf8', env:{...env, PATH:`${dir}:${process.env.PATH}`, ...overrides}, timeout:5000,
+    encoding:'utf8', env:{...env, PATH:`${dir}:${process.env.PATH}`, HA_FIXTURE_CALLS:join(dir,'calls'), ...overrides}, timeout:5000,
   });
 }
 // The fixture refuses every unexpected transport call; no network or device action occurs.
@@ -31,7 +31,18 @@ case "\${!#}" in
     [[ "$7" == POST && "\${@: -2:1}" == '{"entity_id":"switch.fixture"}' ]] || exit 99
     [[ "\${FIXTURE_SWITCH_REJECT:-}" != true ]] || exit 22
     printf '[]' ;;
-  */services/homeassistant/reload_custom_templates|*/services/input_number/reload|*/services/input_text/reload) printf '[]' ;;
+  */config/core/check_config)
+    [[ "$7" == POST && "\${@: -2:1}" == '{}' ]] || exit 99
+    printf '%s\\n' check >> "$HA_FIXTURE_CALLS"
+    if [[ "\${FIXTURE_INVALID_YAML:-}" == true ]]; then
+      printf '{"result":"invalid","errors":["bad YAML"]}'
+    else
+      printf '{"result":"valid"}'
+    fi ;;
+  */services/input_boolean/reload|*/services/input_number/reload|*/services/input_text/reload|*/services/rest_command/reload|*/services/homeassistant/reload_custom_templates)
+    [[ "$7" == POST && "\${@: -2:1}" == '{}' ]] || exit 99
+    printf '%s\\n' "\${!#}" >> "$HA_FIXTURE_CALLS"
+    printf '[]' ;;
   *) exit 99 ;;
 esac
 `, {mode:0o755});
@@ -104,6 +115,15 @@ try {
   check(shell(['reload','input-number']), 0, /input_number.reload/);
   check(shell(['reload','input-text']), 0, /input_text.reload/);
   check(shell(['reload','input-text'], {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false'}), 77);
+  const calls = join(dir,'calls');
+  writeFileSync(calls, '');
+  check(shell(['reload','input-boolean'], {FIXTURE_INVALID_YAML:'true'}), 1, /bad YAML/);
+  assert.equal(readFileSync(calls,'utf8'), 'check\n');
+  for (const [target, domain] of [['input-boolean','input_boolean'], ['rest-command','rest_command']]) {
+    writeFileSync(calls, '');
+    check(shell(['reload',target]));
+    assert.equal(readFileSync(calls,'utf8'), `check\nhttp://supervisor/core/api/services/${domain}/reload\n`);
+  }
   check(shell(['diagnostic-state','sensor.fixture'], {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false'}), 77);
   for (const domain of ['light','media_player','remote','switch','automation','cover','input_number']) {
     check(shell(['state',`${domain}.fixture`]));

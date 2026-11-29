@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.7.0
+
+- Preconfigure Codex to connect directly to Home Assistant's built-in MCP server over OAuth, without replacing a saved connection. YAML validation and reloads still use the helper.
+- Validate YAML before reloading it, and support native input-boolean and REST command reloads.
+
 ## 1.6.0
 
 - Mounted Home Assistant's media folder read-only at `/media` inside the add-on.

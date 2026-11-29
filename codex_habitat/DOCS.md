@@ -84,10 +84,47 @@ To use configuration checks or reloads, enable **Allow Home Assistant control
 actions** and restart the add-on. Enable **Allow Home Assistant Core restart**
 separately if needed. No user-managed token, IP address, or host setup is required.
 
+### Home Assistant MCP
+
+Codex Habitat preconfigures the official [Home Assistant MCP server][ha-mcp]
+at `http://homeassistant.local:8123/api/mcp`. No `codex mcp add` is needed.
+The server is optional at startup. An existing Codex MCP entry named
+`homeassistant` takes precedence, including a custom URL or disabled entry.
+
+1. In Home Assistant, open **Settings → System → AI** and enable **Model Context
+   Protocol**. Next to **Main URL**, choose **Configure**. Turn off **Expose all
+   AI tools**, select **Device control**, and enable **Read-only** so actions and
+   reloads stay out of the MCP connection. The individual `/api/mcp/assist`
+   URL ignores the read-only setting.
+2. In Codex Habitat, run `/mcp login homeassistant` and sign in in your browser.
+   Run `/mcp` to check the connection. If OAuth cannot finish from the add-on,
+   exit Codex to reach the shell (with **Session persistence** enabled) and run:
+
+   ```sh
+   codex mcp login homeassistant --no-browser \
+     -c 'mcp_servers.homeassistant={url="http://homeassistant.local:8123/api/mcp", required=false}'
+   ```
+
+   If you already have a saved `homeassistant` entry, omit `-c` and its value.
+   Follow the terminal prompts, keep the callback URL private, and restart
+   Codex Habitat after signing in. If your installation uses a different local
+   hostname, TLS, or port, configure the URL shown by Home Assistant as your
+   saved `homeassistant` entry instead.
+
+The OAuth login and Home Assistant's exposure settings control this connection,
+not the add-on's **Allow Home Assistant control actions** switch. Continue to
+edit `configuration.yaml` and its includes as usual. Use `codex-habitat-ha check`
+and `codex-habitat-ha reload` to validate and apply YAML changes. YAML reloads
+validate the configuration again immediately before the service call.
+
+[ha-mcp]: https://www.home-assistant.io/integrations/mcp_server/#example-codex
+
+### Command-line helper
+
 The `codex-habitat-ha` helper supports:
 
 - `status` and `check` for connectivity and configuration validation.
-- `reload automation|script|scene|group|template|custom-templates|input-number|input-text|core|dashboard-resources`.
+- `reload automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|core|dashboard-resources`. YAML reloads require a valid configuration and the matching native service to be available.
 - `restart`, which refuses to proceed unless the configuration check passes.
 - `state <entity_id> [...]` reads 1–20 states from the `light`, `media_player`, `remote`, `switch`, `automation`, `cover`, or `input_number` domains, returning selected attributes only.
 - `switch-turn-on <entity_id>` calls the native switch action for one explicit switch and returns the state reported by Home Assistant. The reported state does not confirm physical operation.

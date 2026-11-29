@@ -35,8 +35,8 @@ Commands:
   bluetooth-mode <entry_id> <auto|active|passive>
                                  Set and verify its scan mode using native HA options.
   check                          Validate configuration.yaml and included configuration.
-  reload <automation|script|scene|group|template|custom-templates|input-number|input-text|core|dashboard-resources>
-                                 Reload one supported Home Assistant configuration area.
+  reload <automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|core|dashboard-resources>
+                                 Validate YAML before reloading a supported configuration area.
   restart                        Validate configuration, then restart Home Assistant Core.
 
 Control actions must be enabled in the Codex Habitat add-on Configuration tab.
@@ -160,28 +160,21 @@ case "${1:-}" in
     ;;
   reload)
     require_control
-    case "${2:-}" in
-      automation) call_service automation reload ;;
-      script) call_service script reload ;;
-      scene) call_service scene reload ;;
-      group) call_service group reload ;;
-      template) call_service template reload ;;
-      input-number) call_service input_number reload ;;
-      input-text) call_service input_text reload ;;
-      custom-templates) call_service homeassistant reload_custom_templates ;;
-      core)
-        check_config
-        call_service homeassistant reload_core_config
-        ;;
-      dashboard-resources)
-        call_service lovelace reload_resources
-        printf '%s\n' 'Dashboard resources were reloaded. Refresh the dashboard in the browser to load its current configuration.'
-        ;;
-      *)
-        usage >&2
-        exit 64
-        ;;
+    if [ "$#" -ne 2 ]; then usage >&2; exit 64; fi
+    service=reload
+    case "$2" in
+      automation|script|scene|group|template|input-boolean|input-number|input-text|rest-command)
+        domain="${2//-/_}" ;;
+      custom-templates) domain=homeassistant; service=reload_custom_templates ;;
+      core) domain=homeassistant; service=reload_core_config ;;
+      dashboard-resources) domain=lovelace; service=reload_resources ;;
+      *) usage >&2; exit 64 ;;
     esac
+    if [ "$2" != dashboard-resources ]; then check_config; fi
+    call_service "$domain" "$service"
+    if [ "$2" = dashboard-resources ]; then
+      printf '%s\n' 'Dashboard resources were reloaded. Refresh the dashboard in the browser to load its current configuration.'
+    fi
     ;;
   restart)
     require_control

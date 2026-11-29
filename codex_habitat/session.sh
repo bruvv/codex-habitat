@@ -3,7 +3,7 @@ set -u
 
 readonly MODEL="$1"
 readonly TERMINAL_MODE="$2"
-readonly CODEX_HABITAT_INSTRUCTION_PREFIX='Always inspect existing automations before changing them. Prefer native Home Assistant functionality. Avoid unnecessary custom integrations. Home Assistant control is available only through the codex-habitat-ha helper. For a requested configuration check, reload, or restart, explain the intended action and use codex-habitat-ha rather than direct curl, ha, hass, systemctl, Docker, or SUPERVISOR_TOKEN access. '
+readonly CODEX_HABITAT_INSTRUCTION_PREFIX='Always inspect existing automations before changing them. Prefer native Home Assistant functionality. Avoid unnecessary custom integrations. Keep Home Assistant configuration in YAML. For configuration validation, reloads, and restarts, explain the intended action and use codex-habitat-ha, not MCP actions, direct curl, ha, hass, systemctl, Docker, or SUPERVISOR_TOKEN access. '
 # The add-on defaults to its existing confirmation behavior. Disabling the
 # extra reload confirmation never removes the Core restart safeguard.
 if [ "${CODEX_HABITAT_CONFIRM_RELOAD_ACTIONS:-true}" = "false" ]; then
@@ -78,6 +78,11 @@ if [ "${CODEX_HABITAT_FILE_TRANSFER:-false}" = "true" ]; then
 fi
 
 CODEX_ARGS=(--config "${CODEX_HABITAT_CONFIG_OVERRIDE}")
+
+# Supply a session default without replacing a saved URL or opt-out.
+if ! codex mcp get homeassistant >/dev/null 2>&1; then
+  CODEX_ARGS+=(--config 'mcp_servers.homeassistant={url="http://homeassistant.local:8123/api/mcp", required=false}')
+fi
 
 # Reserve an add-on-specific server name; leave user-managed MCP servers alone.
 # Pass only the environment variable name, never the key, in arguments.

@@ -16,7 +16,11 @@ get_instructions() {
 get_session_args() {
   CODEX_HABITAT_CONTEXT7="$1" CONTEXT7_API_KEY="$2" bash -c '
     cd() { :; }
-    codex() { return 0; }
+    codex() {
+      if [[ "$*" == "mcp get homeassistant" ]]; then
+        [[ "${FIXTURE_HA_MCP_SAVED:-false}" == true ]]
+      fi
+    }
     exec() { printf "%s\n" "$@"; }
     source "$1" default inline
   ' _ "$session_file"
@@ -25,6 +29,12 @@ get_session_args() {
 anonymous_args="$(get_session_args true '')"
 keyed_args="$(get_session_args true 'test-only-secret')"
 disabled_args="$(get_session_args false 'test-only-secret')"
+saved_ha_args="$(FIXTURE_HA_MCP_SAVED=true get_session_args false '')"
+grep -Fxq 'mcp_servers.homeassistant={url="http://homeassistant.local:8123/api/mcp", required=false}' <<< "$anonymous_args"
+if grep -Fq 'mcp_servers.homeassistant=' <<< "$saved_ha_args"; then
+  echo 'The default must not replace a saved Home Assistant MCP server' >&2
+  exit 1
+fi
 grep -Fq 'mcp_servers.habitat_context7={url="https://mcp.context7.com/mcp", enabled=true, required=false}' <<< "$anonymous_args"
 grep -Fq 'bearer_token_env_var="CONTEXT7_API_KEY"' <<< "$keyed_args"
 grep -Fq 'enabled=false, required=false}' <<< "$disabled_args"
