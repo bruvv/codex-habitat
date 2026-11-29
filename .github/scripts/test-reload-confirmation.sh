@@ -2,34 +2,40 @@
 set -euo pipefail
 
 session_file="codex_habitat/session.sh"
+guide_file="codex_habitat/AGENTS.md.template"
 bash -n "$session_file"
 
-# Source only the instruction setup, not the login or Codex runtime.
-get_instructions() {
-  CODEX_HABITAT_CONFIRM_RELOAD_ACTIONS="$1" bash -c '
-    source <(sed -n "1,/^cd \/homeassistant/{ /^cd \/homeassistant/d; p; }" "$1") "$2" "$3"
-    printf "%s\n" "${CODEX_HABITAT_INSTRUCTIONS}"
-  ' _ "$session_file" default inline
-}
-
-# Exercise the complete session without login, filesystem changes, or a real CLI.
+# Exercise the complete session with the source guide in place of the image copy.
 get_session_args() {
-  CODEX_HABITAT_CONTEXT7="$1" CONTEXT7_API_KEY="$2" bash -c '
-    cd() { :; }
-    codex() {
-      if [[ "$*" == "mcp get homeassistant" ]]; then
-        [[ "${FIXTURE_HA_MCP_SAVED:-false}" == true ]]
-      fi
+  bash -c '
+    guide="$2"
+    cd() { [[ "$*" == /homeassistant ]]; }
+    jq() {
+      [[ "${@: -1}" == /usr/local/share/codex-habitat/AGENTS.md.template ]] || return 1
+      command jq "${@:1:$#-1}" "$guide"
     }
-    exec() { printf "%s\n" "$@"; }
+    codex() {
+      case "$*" in
+        "login status") return 0 ;;
+        "mcp get homeassistant") [[ "${FIXTURE_HA_MCP_SAVED:-false}" == true ]] ;;
+        *) return 1 ;;
+      esac
+    }
+    exec() { printf "%s\n" "$@"; exit; }
     source "$1" default inline
-  ' _ "$session_file"
+  ' _ "$session_file" "${1:-$guide_file}"
 }
 
-anonymous_args="$(get_session_args true '')"
-keyed_args="$(get_session_args true 'test-only-secret')"
-disabled_args="$(get_session_args false 'test-only-secret')"
-saved_ha_args="$(FIXTURE_HA_MCP_SAVED=true get_session_args false '')"
+get_instructions() {
+  local override
+  override="$(grep '^developer_instructions=' <<< "$1")"
+  jq -er strings <<< "${override#developer_instructions=}"
+}
+
+anonymous_args="$(CODEX_HABITAT_CONTEXT7=true CONTEXT7_API_KEY='' get_session_args)"
+keyed_args="$(CODEX_HABITAT_CONTEXT7=true CONTEXT7_API_KEY='test-only-secret' get_session_args)"
+disabled_args="$(CODEX_HABITAT_CONTEXT7=false CONTEXT7_API_KEY='test-only-secret' CODEX_HABITAT_CONFIRM_RELOAD_ACTIONS=false get_session_args)"
+saved_ha_args="$(FIXTURE_HA_MCP_SAVED=true CODEX_HABITAT_CONTEXT7=false CONTEXT7_API_KEY='' get_session_args)"
 grep -Fxq 'mcp_servers.homeassistant={url="http://homeassistant.local:8123/api/mcp", required=false}' <<< "$anonymous_args"
 if grep -Fq 'mcp_servers.homeassistant=' <<< "$saved_ha_args"; then
   echo 'The default must not replace a saved Home Assistant MCP server' >&2
@@ -46,28 +52,25 @@ if grep -Eq 'test-only-secret|bearer_token_env_var' <<< "$anonymous_args$disable
   exit 1
 fi
 
-# Older installations without the new option retain the enabled default.
-default_args="$(unset CODEX_HABITAT_CONTEXT7 CONTEXT7_API_KEY; bash -c '
-  cd() { :; }; codex() { return 0; }; exec() { printf "%s\n" "$@"; }
-  source "$1" default inline
-' _ "$session_file")"
+# Older installations without these options retain the enabled defaults.
+default_args="$(unset CODEX_HABITAT_CONTEXT7 CONTEXT7_API_KEY CODEX_HABITAT_CONFIRM_RELOAD_ACTIONS; get_session_args)"
 grep -Fq 'enabled=true, required=false}' <<< "$default_args"
 
-default_instructions="$(get_instructions true)"
-relaxed_instructions="$(get_instructions false)"
+default_instructions="$(get_instructions "$default_args")"
+relaxed_instructions="$(get_instructions "$disabled_args")"
+guide="$(< "$guide_file")"
+[[ "$default_instructions" == "$guide"$'\n\n## Session settings\n\n'* ]]
+[[ "$relaxed_instructions" == "$guide"$'\n\n## Session settings\n\n'* ]]
 
-for instruction in \
-  'Always inspect existing automations before changing them.' \
-  'Prefer native Home Assistant functionality.' \
-  'Avoid unnecessary custom integrations.'; do
-  grep -Fq "$instruction" <<< "$default_instructions"
-  grep -Fq "$instruction" <<< "$relaxed_instructions"
-done
+if empty_result="$(get_session_args /dev/null 2>&1)"; then
+  echo 'Codex must not start with a missing or empty automation guide' >&2
+  exit 1
+fi
+grep -Fq 'could not load the bundled automation guide' <<< "$empty_result"
 
 grep -Fq 'Ask for command approval before any reload or restart.' <<< "$default_instructions"
 grep -Fq 'proceed without asking for a separate confirmation' <<< "$relaxed_instructions"
 grep -Fq 'Always ask for approval before a Home Assistant Core restart.' <<< "$relaxed_instructions"
-grep -Fq 'Run codex-habitat-ha check before a Core restart' <<< "$relaxed_instructions"
 if grep -Fq 'Ask for command approval before any reload or restart.' <<< "$relaxed_instructions"; then
   echo 'Reload confirmation was not disabled' >&2
   exit 1

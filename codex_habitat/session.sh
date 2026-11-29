@@ -3,23 +3,25 @@ set -u
 
 readonly MODEL="$1"
 readonly TERMINAL_MODE="$2"
-readonly CODEX_HABITAT_INSTRUCTION_PREFIX='Always inspect existing automations before changing them. Prefer native Home Assistant functionality. Avoid unnecessary custom integrations. Keep Home Assistant configuration in YAML. For configuration validation, reloads, and restarts, explain the intended action and use codex-habitat-ha, not MCP actions, direct curl, ha, hass, systemctl, Docker, or SUPERVISOR_TOKEN access. '
-# The add-on defaults to its existing confirmation behavior. Disabling the
-# extra reload confirmation never removes the Core restart safeguard.
+# Disabling extra reload confirmation never removes the Core restart safeguard.
 if [ "${CODEX_HABITAT_CONFIRM_RELOAD_ACTIONS:-true}" = "false" ]; then
-  readonly CODEX_HABITAT_APPROVAL_INSTRUCTIONS='For supported reloads needed to apply user-requested changes, briefly explain the action and proceed without asking for a separate confirmation. This does not override the Codex command approval policy. Always ask for approval before a Home Assistant Core restart.'
+  CODEX_HABITAT_SESSION_RULES='For supported reloads needed to apply user-requested changes, briefly explain the action and proceed without asking for a separate confirmation. This does not override the Codex command approval policy. Always ask for approval before a Home Assistant Core restart.'
 else
-  readonly CODEX_HABITAT_APPROVAL_INSTRUCTIONS='Ask for command approval before any reload or restart.'
+  CODEX_HABITAT_SESSION_RULES='Ask for command approval before any reload or restart.'
 fi
-readonly CODEX_HABITAT_INSTRUCTION_SUFFIX=' Run codex-habitat-ha check before a Core restart; the helper enforces this too. Use codex-habitat-ha --help to see the allowlisted actions. Dashboard configuration may require a browser refresh; dashboard-resources only reloads Lovelace resources.'
-CODEX_HABITAT_INSTRUCTIONS="${CODEX_HABITAT_INSTRUCTION_PREFIX}${CODEX_HABITAT_APPROVAL_INSTRUCTIONS}${CODEX_HABITAT_INSTRUCTION_SUFFIX}"
 if [ "${CODEX_HABITAT_CONTEXT7:-true}" = "true" ]; then
-  CODEX_HABITAT_INSTRUCTIONS+=' Use Context7 for current library and framework documentation. Do not include secrets or private Home Assistant configuration in documentation queries. If Context7 is unavailable or rate-limited, explain that and continue without claiming documentation was checked.'
+  CODEX_HABITAT_SESSION_RULES+=$'\n\nUse Context7 for current library and framework documentation. Do not include secrets or private Home Assistant configuration in documentation queries. If Context7 is unavailable or rate-limited, explain that and continue without claiming documentation was checked.'
 fi
-readonly CODEX_HABITAT_INSTRUCTIONS
-readonly CODEX_HABITAT_CONFIG_OVERRIDE="developer_instructions=\"${CODEX_HABITAT_INSTRUCTIONS}\""
+# Encode Markdown quotes and newlines for the Codex TOML string override.
+if ! CODEX_HABITAT_INSTRUCTIONS="$(jq -eRs --arg rules "${CODEX_HABITAT_SESSION_RULES}" \
+  'select(test("\\S")) | . + "\n## Session settings\n\n" + $rules' \
+  /usr/local/share/codex-habitat/AGENTS.md.template)"; then
+  printf '%s\n' 'Codex Habitat: could not load the bundled automation guide.' >&2
+  exit 1
+fi
+readonly CODEX_HABITAT_CONFIG_OVERRIDE="developer_instructions=${CODEX_HABITAT_INSTRUCTIONS}"
 
-cd /homeassistant
+cd /homeassistant || exit 1
 
 if ! codex login status >/dev/null 2>&1; then
   clear

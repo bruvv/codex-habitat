@@ -68,10 +68,16 @@ saved in Codex; with no saved model, Codex chooses its own default.
 
 ## Safe editing and Home Assistant actions
 
-Every new Codex session is instructed to inspect existing automations before
-changing them, prefer native Home Assistant functionality, and avoid unnecessary
-custom integrations. These rules are supplied at startup; the add-on does not
-create or overwrite an `AGENTS.md` in your configuration.
+Every new Codex session loads a bundled automation guide alongside any
+`AGENTS.md` or `AGENTS.override.md` you already use. The add-on neither creates
+nor edits your instruction files. No setup is needed.
+
+For Home Assistant behavior requests in any language, Codex starts by inspecting
+relevant automations, even if you don't mention automation. For example, “Why
+didn't the music start? Fix it.” calls for checking the intended trigger and
+its trace, repairing the cause, validating the change, and testing the real
+trigger when safe. Starting playback once is not a fix. If the next run cannot
+be tested yet, Codex should say what remains to be verified.
 
 Take a backup and a Git checkpoint before significant edits. Start with:
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.8.0
+
+- Load a default automation-first guide in every new Codex session. Diagnose, change, and verify automations in any language without overwriting local instruction files.
+
 ## 1.7.0
 
 - Preconfigure Codex to connect directly to Home Assistant's built-in MCP server over OAuth, without replacing a saved connection. YAML validation and reloads still use the helper.
