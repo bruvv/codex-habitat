@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.9.1
+
+- Codex CLI 0.172.0 → [0.173.0](https://github.com/openai/codex/releases/tag/rust-v0.173.0).
+
 ## 1.9.0
 
 - Add opt-in Home Assistant MCP token mode. Habitat verifies authentication and tool discovery before starting, while optional OAuth remains the default.
