@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.9.4
+
+- Codex CLI 0.175.0 → [0.177.1](https://github.com/openai/codex/releases/tag/rust-v0.177.1).
+
 ## 1.9.3
 
 - Codex CLI 0.174.0 → [0.175.0](https://github.com/openai/codex/releases/tag/rust-v0.175.0).
