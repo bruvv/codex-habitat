@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.10.1
+
+- Codex CLI 0.177.4 → [0.178.0](https://github.com/openai/codex/releases/tag/rust-v0.178.0).
+
 ## 1.10.0
 
 - Add GPT-6.3 Astra to the model selector with reasoning effort up to `ultra`.
