@@ -42,6 +42,8 @@ CONTEXT7="$(bashio::config 'context7' 'true')"
 MODEL="$(bashio::config 'model')"
 REASONING_EFFORT="$(bashio::config 'reasoning_effort')"
 HOME_ASSISTANT_CONTROL="$(bashio::config 'home_assistant_control')"
+READ_ACCESS="$(bashio::config 'home_assistant_read_access' 'false')"
+SENSITIVE_DETAILS="$(bashio::config 'allow_sensitive_diagnostic_details' 'false')"
 ALLOW_HOME_ASSISTANT_RESTART="$(bashio::config 'allow_home_assistant_restart')"
 
 # "default" passes no --model, so Codex uses the model saved with /model (the
@@ -96,6 +98,8 @@ if [ "$(reasoning_effort_rank "${REASONING_EFFORT}")" -gt "$(reasoning_effort_ra
 fi
 
 export CODEX_HABITAT_HOME_ASSISTANT_CONTROL="${HOME_ASSISTANT_CONTROL}"
+export CODEX_HABITAT_READ_ACCESS="${READ_ACCESS}"
+export CODEX_HABITAT_SENSITIVE_DETAILS="${SENSITIVE_DETAILS}"
 export CODEX_HABITAT_ALLOW_HOME_ASSISTANT_RESTART="${ALLOW_HOME_ASSISTANT_RESTART}"
 export CODEX_HABITAT_PATCH_COMPATIBILITY_MODE="${PATCH_COMPATIBILITY_MODE}"
 export CODEX_HABITAT_SKIP_COMMAND_APPROVALS="${SKIP_COMMAND_APPROVALS}"
@@ -116,34 +120,10 @@ fi
 # [features] table or as a top-level features.memory_tool dotted key. If the new
 # key is already present the old line is dropped instead, because a duplicate
 # key would make config.toml invalid.
-if [ -f "${CODEX_CONFIG_FILE}" ] && grep -Eq '^[[:space:]]*(features\.)?memory_tool[[:space:]]*=' "${CODEX_CONFIG_FILE}"; then
-  CODEX_CONFIG_MIGRATED="$(mktemp)"
-  awk '
-    FNR == 1 { section = "" }
-    /^[[:space:]]*\[/ {
-      section = ($0 ~ /^[[:space:]]*\[[[:space:]]*features[[:space:]]*\][[:space:]]*(#.*)?$/) ? "features" : "other"
-    }
-    {
-      key = ""
-      if (section == "features" && $0 ~ /^[[:space:]]*memor(y_tool|ies)[[:space:]]*=/) key = $0
-      if (section == "" && $0 ~ /^[[:space:]]*features\.memor(y_tool|ies)[[:space:]]*=/) key = $0
-    }
-    NR == FNR {
-      if (key ~ /memories[[:space:]]*=/) has_memories = 1
-      next
-    }
-    key ~ /memory_tool[[:space:]]*=/ {
-      if (has_memories) next
-      sub(/memory_tool/, "memories")
-    }
-    { print }
-  ' "${CODEX_CONFIG_FILE}" "${CODEX_CONFIG_FILE}" > "${CODEX_CONFIG_MIGRATED}"
-  if ! cmp -s "${CODEX_CONFIG_MIGRATED}" "${CODEX_CONFIG_FILE}"; then
-    # cat keeps the existing file's ownership and permissions.
-    cat "${CODEX_CONFIG_MIGRATED}" > "${CODEX_CONFIG_FILE}"
-    bashio::log.info "Migrated the deprecated Codex [features].memory_tool setting to [features].memories."
-  fi
-  rm -f "${CODEX_CONFIG_MIGRATED}"
+if migration="$(bash /usr/local/bin/codex-habitat-migrate-memory "${CODEX_CONFIG_FILE}")"; then
+  if [ "${migration}" = "Migrated" ]; then bashio::log.info "Migrated the deprecated Codex [features].memory_tool setting to [features].memories."; fi
+else
+  bashio::log.warning "Codex memory setting migration could not be completed; check the saved configuration before editing it."
 fi
 
 TERMINAL_MODE="fullscreen"
@@ -193,6 +173,7 @@ fi
 bashio::log.info "Reload confirmation required: ${CONFIRM_RELOAD_ACTIONS}."
 bashio::log.info "Sandbox mode applies when a Codex session starts; restart the add-on after changing it so a fresh session takes effect."
 bashio::log.info "Home Assistant control actions: ${HOME_ASSISTANT_CONTROL}; Core restart: ${ALLOW_HOME_ASSISTANT_RESTART}."
+bashio::log.info "Additional read-only helper access: ${READ_ACCESS}; sensitive diagnostic details: ${SENSITIVE_DETAILS}."
 if [ "${FILE_TRANSFER}" = "true" ]; then
   bashio::log.info "Terminal file transfer: true (trz/tsz enabled; may interfere with pasting long text)."
 else
@@ -252,6 +233,7 @@ esac
 exec /usr/local/bin/ttyd \
   --writable \
   --port 7681 \
+  --debug 3 \
   --terminal-type xterm-256color \
   --client-option "macOptionClickForcesSelection=true" \
   --client-option "fontSize=${FONT_SIZE}" \

@@ -18,9 +18,10 @@ Commands:
                                  Read selected diagnostic states, including media mute/volume (max 20).
   history <start_iso> <end_iso> <entity_id> [...]
                                  Read selected history (max 24h, 20 entities).
-  automation-config <entity_id>  Read one loaded automation configuration.
-  trace <automation|script> <item_id> [run_id]
-                                 List stored traces or read one selected run.
+  automation-config <entity_id> [--details]
+                                 Summarize one automation (details may be private).
+  trace <automation|script> <item_id> [run_id] [--details]
+                                 Summarize stored traces or one selected run.
   media-devices                  List media entities with device names and areas.
   areas                          List existing area IDs and names.
   device-info <entity_id>        Read a media device and its entity area assignments.
@@ -39,7 +40,8 @@ Commands:
                                  Validate YAML before reloading a supported configuration area.
   restart                        Validate configuration, then restart Home Assistant Core.
 
-Control actions must be enabled in the Codex Habitat add-on Configuration tab.
+Read-only helper actions require read access or control actions in Configuration.
+Changes require control actions; raw config/trace details have a separate option.
 Core restart additionally requires "Allow Home Assistant Core restart".
 EOF
 }
@@ -51,10 +53,15 @@ require_control() {
   fi
 }
 
+require_read() {
+  if [ "${CODEX_HABITAT_READ_ACCESS:-false}" != "true" ]; then require_control; fi
+}
+
 api() {
   local method="$1"
   local path="$2"
   local payload="${3:-}"
+  local max_time="${4:-30}"
 
   if [ -z "${SUPERVISOR_TOKEN:-}" ]; then
     printf '%s\n' 'Home Assistant API access is unavailable. Restart Codex Habitat after installing this version.' >&2
@@ -65,7 +72,7 @@ api() {
     --fail-with-body
     --silent
     --show-error
-    --max-time 30
+    --max-time "${max_time}"
     --request "${method}"
     --header "Authorization: Bearer ${SUPERVISOR_TOKEN}"
     --header "Content-Type: application/json"
@@ -96,15 +103,15 @@ call_service() {
 
 case "${1:-}" in
   diagnostic-state|history|trace|automation-config)
-    require_control
+    require_read
     node "${HELPER_DIR}/codex-habitat-diagnostics.mjs" "$@"
     ;;
   dashboard-get|dashboard-save)
-    require_control
+    if [ "$1" = dashboard-get ]; then require_read; else require_control; fi
     node "${HELPER_DIR}/codex-habitat-dashboard.mjs" "$@"
     ;;
   bluetooth-info|bluetooth-mode)
-    require_control
+    if [ "$1" = bluetooth-info ]; then require_read; else require_control; fi
     node "${HELPER_DIR}/codex-habitat-bluetooth.mjs" "$@"
     ;;
   switch-turn-on)
@@ -122,7 +129,7 @@ case "${1:-}" in
     }
     ;;
   state)
-    require_control
+    require_read
     shift
     if [ "$#" -lt 1 ] || [ "$#" -gt 20 ]; then
       printf '%s\n' 'Specify between 1 and 20 supported entities.' >&2
@@ -134,13 +141,16 @@ case "${1:-}" in
         exit 64
       fi
     done
+    deadline=$((SECONDS + 25))
     for entity in "$@"; do
-      response="$(api GET "/states/$entity")"
+      remaining=$((deadline - SECONDS))
+      if [ "$remaining" -le 0 ]; then printf '%s\n' 'State read deadline reached; returned data may be incomplete.' >&2; exit 1; fi
+      response="$(api GET "/states/$entity" "" "$remaining")"
       printf '%s\n' "$response" | jq '{entity_id,state,last_changed,attributes:(.attributes | {current_position,min,max,step,mode,friendly_name,app_name,source,is_volume_muted,volume_level,supported_features,supported_color_modes,entity_id,brightness,configuration,transition,initial_transition,sleep_transition,last_triggered,current})}'
     done
     ;;
   areas|media-devices|device-info|device-area)
-    require_control
+    if [ "$1" = device-area ]; then require_control; else require_read; fi
     case "$1" in
       areas|media-devices) expected=1 ;;
       device-info) expected=2 ;;
@@ -150,12 +160,12 @@ case "${1:-}" in
     node "${HELPER_DIR}/codex-habitat-registry.mjs" "$@"
     ;;
   status)
-    require_control
+    require_read
     api GET / >/dev/null
     printf '%s\n' 'Home Assistant Core API is reachable.'
     ;;
   check)
-    require_control
+    require_read
     check_config
     ;;
   reload)

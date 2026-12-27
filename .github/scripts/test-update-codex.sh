@@ -6,7 +6,7 @@ test_dir="$(mktemp -d)"
 trap 'rm -rf "${test_dir}"' EXIT
 
 # GitHub is mocked; all file changes stay in temporary fixtures.
-gh() { printf '%s\n' "${MOCK_CODEX_VERSION}"; }
+gh() { printf '%s\tsha256:%064d\tsha256:%064d\tsha256:%064d\tsha256:%064d\n' "${MOCK_CODEX_VERSION}" 1 2 3 4; }
 export -f gh
 export GITHUB_OUTPUT=/dev/null
 
@@ -56,6 +56,8 @@ for pending in populated empty absent; do
     } > "${changelog}"
 
     bash "${repo}/.github/scripts/update-codex.sh"
+    grep -Fq 'ARG CODEX_X86_SHA="0000000000000000000000000000000000000000000000000000000000000001"' codex_habitat/Dockerfile
+    grep -Fq 'ARG CODEX_HOST_ARM_SHA="0000000000000000000000000000000000000000000000000000000000000004"' codex_habitat/Dockerfile
     test "$(grep -c '^## Unreleased$' "${changelog}")" -eq 1
     test "$(grep -c "^## ${next}$" "${changelog}")" -eq 1
     grep -Fq -- "- Codex CLI ${current} → [${MOCK_CODEX_VERSION}]" "${changelog}"
@@ -87,6 +89,19 @@ for pending in populated empty absent; do
     printf 'PASS: %s Unreleased notes, unchanged retry, and no carry-over on the next update.\n' "${pending}"
   )
 done
+
+(
+  cd "${test_dir}/empty"
+  # The API normally filters absent hashes; fail closed if malformed output
+  # somehow reaches the pinning step. The working version remains unchanged.
+  gh() { printf '999.0.0\tsha256:invalid\tsha256:invalid\tsha256:invalid\tsha256:invalid\n'; }
+  export -f gh
+  before="$(cksum codex_habitat/{Dockerfile,config.yaml,CHANGELOG.md})"
+  if bash "${repo}/.github/scripts/update-codex.sh" > "${test_dir}/error" 2>&1; then exit 1; fi
+  grep -Fq 'Release checksum metadata is invalid' "${test_dir}/error"
+  test "$(cksum codex_habitat/{Dockerfile,config.yaml,CHANGELOG.md})" = "$before"
+)
+printf '%s\n' 'PASS: malformed checksums leave release files unchanged.'
 
 (
   cd "${test_dir}/absent"

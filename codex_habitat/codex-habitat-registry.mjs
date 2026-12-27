@@ -1,7 +1,7 @@
 // Narrow registry transport for codex-habitat-ha. No arbitrary WebSocket commands.
 const [action, entity, area, ...extra] = process.argv.slice(2);
 const fail = (message) => { throw new Error(message); };
-if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true') fail('Home Assistant control actions are disabled.');
+if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true' && (action === 'device-area' || process.env.CODEX_HABITAT_READ_ACCESS !== 'true')) fail('Home Assistant control actions are disabled or read access is not enabled.');
 if (!process.env.SUPERVISOR_TOKEN) fail('Home Assistant API access is unavailable.');
 if (!['areas', 'media-devices', 'device-info', 'device-area'].includes(action)) fail('Unsupported registry action.');
 if (extra.length || (['areas', 'media-devices'].includes(action) ? entity !== undefined : action === 'device-info' && area !== undefined)) fail('Unexpected registry arguments.');

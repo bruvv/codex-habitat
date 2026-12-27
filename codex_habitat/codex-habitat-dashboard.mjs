@@ -6,9 +6,9 @@ import { isDeepStrictEqual } from 'node:util';
 const fail = message => { throw new Error(message); };
 let ws, timeout, backup;
 try {
-  if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true') fail('Home Assistant control actions are disabled.');
   if (!process.env.SUPERVISOR_TOKEN) fail('Home Assistant API access is unavailable.');
   const [action, dashboard, filename, baseline, ...extra] = process.argv.slice(2);
+  if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true' && (action === 'dashboard-save' || process.env.CODEX_HABITAT_READ_ACCESS !== 'true')) fail('Home Assistant control actions are disabled or read access is not enabled.');
   if (!['dashboard-get', 'dashboard-save'].includes(action)) fail('Unsupported dashboard action.');
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(dashboard || '')) fail('Specify default or a dashboard URL path.');
   if (!filename || extra.length || (action === 'dashboard-get' ? baseline !== undefined : !baseline)) fail('Invalid dashboard arguments; see --help.');

@@ -1,7 +1,7 @@
 // Native options flow for a local Bluetooth adapter only. No arbitrary API access.
 const [action, entryId, mode, ...extra] = process.argv.slice(2);
 const fail = (message) => { throw new Error(message); };
-if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true') fail('Home Assistant control actions are disabled.');
+if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true' && (action === 'bluetooth-mode' || process.env.CODEX_HABITAT_READ_ACCESS !== 'true')) fail('Home Assistant control actions are disabled or read access is not enabled.');
 if (!process.env.SUPERVISOR_TOKEN) fail('Home Assistant API access is unavailable.');
 if (!['bluetooth-info', 'bluetooth-mode'].includes(action) || !/^[a-zA-Z0-9_-]{20,64}$/.test(entryId || '') || extra.length) fail('Specify a local Bluetooth config entry ID.');
 if (action === 'bluetooth-mode' ? !['auto', 'active', 'passive'].includes(mode) : mode !== undefined) fail('Specify auto, active or passive only for bluetooth-mode.');

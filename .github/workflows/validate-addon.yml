@@ -32,7 +32,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Read pinned build configuration
         id: build_config
@@ -81,6 +81,7 @@ jobs:
               node --test .github/scripts/test-diagnostics.mjs
               node .github/scripts/test-home-assistant-mcp.mjs
               bash .github/scripts/test-terminal-settings.sh
+              bash .github/scripts/test-memory-migration.sh
               bash .github/scripts/test-update-codex.sh
               bash .github/scripts/test-publish-release.sh
             '

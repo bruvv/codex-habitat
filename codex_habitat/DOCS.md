@@ -42,7 +42,9 @@ away and back does not.
 | **Home Assistant MCP token** | Empty | Paste a Home Assistant long-lived access token. Used only in token mode. |
 | **Codex memories** | Off | Enables memories at startup. Off leaves any saved `/memories` choice unchanged. |
 | **Terminal file transfer** | Off | Enables uploads/downloads with `trz`/`tsz`. Can interfere with long pastes; leave off unless needed. |
-| **Allow Home Assistant control actions** | Off | Enables configuration checks and supported reloads through the helper. |
+| **Allow read-only investigations through the helper** | Off | Independently allows read/validation helpers without enabling actions that change Home Assistant. Control access also permits reads. |
+| **Allow sensitive automation and trace details** | Off | Allows full `automation-config` and `trace` results only when `--details` is explicitly supplied. Results may contain private data. |
+| **Allow Home Assistant control actions** | Off | Enables all helper actions, subject to the separate Core restart and sensitive-details controls. |
 | **Allow Home Assistant Core restart** | Off | Allows the helper to restart Core after a successful configuration check. Requires control actions. |
 
 Context7 uses `https://mcp.context7.com/mcp`; no plugin, npm installation, or
@@ -89,8 +91,10 @@ Review my Home Assistant configuration without editing files.
 Show the exact files and diff before applying changes. Do not restart anything.
 ```
 
-To use configuration checks or reloads, enable **Allow Home Assistant control
-actions** and restart the add-on. Enable **Allow Home Assistant Core restart**
+For investigations, enable **Allow read-only investigations through the helper**
+and restart the add-on. Leave control actions and Core restart disabled. To
+apply supported reloads, enable **Allow Home Assistant control actions**;
+configuration checks work in either mode. Enable **Allow Home Assistant Core restart**
 separately if needed. No user-managed token, IP address, or host setup is required.
 
 ### Home Assistant MCP
@@ -181,8 +185,13 @@ restarts. **Confirm reload actions** can remove the extra conversational reload
 confirmation; Core restarts still require approval in the instructions.
 **Skip command approvals** is the separate global override for command prompts.
 
-These are helper preferences, not enforced permissions for code inside the
-container: it can access the Home Assistant administrator API credential.
+These are enforced within the supplied helper commands, but **not a security
+boundary for arbitrary code inside the add-on**. The Home Assistant config
+mount is writable, and the container can access its Home Assistant administrator
+API credential. Existing MCP permissions are independent. If a truly isolated
+review is required, use a separate environment with a read-only copy of only the
+necessary configuration, no Home Assistant credentials, and no access to the
+Home Assistant network/API. Do not rely on the helper options as that isolation.
 The add-on does not request host networking, the Docker socket, full host
 access, or Supervisor-management API access.
 
@@ -209,9 +218,16 @@ codex-habitat-ha automation-config automation.example
 codex-habitat-ha trace automation example_automation
 ```
 
-Current-state and history attributes are selected, but sensor state values,
-contexts, full automation configurations, and full traces can contain private
-data. Keep output private and redact it before sharing. Stored traces can be
+Automation configurations and retained traces now return structural summaries by
+default: counts, run IDs/timestamps, step paths and error presence, without
+variables, templates, service data or free-text errors. If deeper debugging
+requires raw data, first obtain explicit user approval, enable **Allow sensitive
+automation and trace details**, restart the add-on, and append `--details` to
+just the intended command. Disable the option again when no longer needed.
+Current-state/history values and context, full configurations and full traces
+can contain private data. Keep output private and redact it before sharing.
+Diagnostic state batches have one 25-second deadline and at most four requests
+in flight; ordinary `state` reads also share a 25-second deadline. Stored traces can be
 replaced by later runs; read an important run promptly using its run ID. Missing
 attributes are not zero values, and optimistic device states do not verify
 physical behavior. No reload or restart is needed for these diagnostic reads.
@@ -222,7 +238,8 @@ native `input_number.reload` service; it does not change their values.
 ## Dashboard working files
 
 Use `dashboard-get` and `dashboard-save` for existing storage-mode dashboards.
-Enable **Allow Home Assistant control actions** first. For example, from a
+Reading requires read-only or control access; saving requires control access.
+For example, from a
 working directory outside `.storage`:
 
 ```sh

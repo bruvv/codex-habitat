@@ -139,3 +139,10 @@ test('HA rejection and divergent readback fail and preserve backup', t => {
     assert.equal(s.requests().filter(type => type === 'lovelace/config/save').length, 1);
   }
 });
+
+test('read-only helper option permits export, never save', t => {
+  const s = setup(t), review = {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false',CODEX_HABITAT_READ_ACCESS:'true'};
+  assert.equal(s.shell(['dashboard-get','default',join(s.dir,'out.json')],review).status,0);
+  assert.notEqual(s.run(['dashboard-save','default',s.desired,s.baseline],review).status,0);
+  assert.deepEqual(s.requests(),['lovelace/config']);
+});

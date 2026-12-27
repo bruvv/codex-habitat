@@ -12,6 +12,7 @@ fi
 if [ "${CODEX_HABITAT_CONTEXT7:-true}" = "true" ]; then
   CODEX_HABITAT_SESSION_RULES+=$'\n\nUse Context7 for current library and framework documentation. Do not include secrets or private Home Assistant configuration in documentation queries. If Context7 is unavailable or rate-limited, explain that and continue without claiming documentation was checked.'
 fi
+CODEX_HABITAT_SESSION_RULES+=$'\n\nFor diagnostic investigations use the helper’s read-only commands where available. `automation-config` and `trace` provide safe structural summaries by default. Request the user’s explicit permission before asking them to enable sensitive diagnostic details or passing `--details`; full responses may contain private values. Do not treat helper options as security boundaries or bypass disabled actions through direct APIs.'
 # Encode Markdown quotes and newlines for the Codex TOML string override.
 if ! CODEX_HABITAT_INSTRUCTIONS="$(jq -eRs --arg rules "${CODEX_HABITAT_SESSION_RULES}" \
   'select(test("\\S")) | . + "\n## Session settings\n\n" + $rules' \

@@ -96,7 +96,7 @@ test('HTTP rejection, invalid JSON and abort failures propagate', async () => {
   globalThis.fetch = async () => { throw new DOMException('fixture timeout','TimeoutError'); };
   await assert.rejects(main(['history',start,end,'light.fixture']), /timeout/);
 });
-function socket(failure) {
+function socket(failure, response = {fixture:true}) {
   const commands = [];
   globalThis.WebSocket = class extends EventTarget {
     constructor(url) {
@@ -112,7 +112,7 @@ function socket(failure) {
         if (failure === 'close') { this.dispatchEvent(new Event('close')); return; }
         if (failure === 'error') { this.dispatchEvent(new Event('error')); return; }
         if (failure === 'json') { this.dispatchEvent(new MessageEvent('message',{data:'not-json'})); return; }
-        this.reply({id:m.id,type:'result',success:failure !== 'reject',result:{fixture:true}});
+        this.reply({id:m.id,type:'result',success:failure !== 'reject',result:response});
       });
     }
     close() { this.dispatchEvent(new Event('close')); }
@@ -126,7 +126,7 @@ test('automation configuration and trace transports send only selected reads', a
     [['trace','script','fixture'],{id:1,type:'trace/list',domain:'script',item_id:'fixture'}],
   ]) {
     const commands = socket();
-    assert.deepEqual(await main(args), {fixture:true});
+    assert.equal((await main(args)).summary, true);
     assert.deepEqual(commands, [expected]);
   }
 });
@@ -154,4 +154,45 @@ test('shell dispatch runs installed sibling module and redacts error tokens', t 
   assert.equal(result.status, 1, result.stderr);
   assert.match(result.stderr, /failure \[redacted\]/);
   assert.doesNotMatch(result.stderr, /diagnostic-fixture-token/);
+});
+
+test('safe by default: full sensitive payload only with separate gate and explicit flag', async () => {
+  const trace = {run_id:'fixture_run',timestamp:{start:'2030-01-01T00:00:00Z'}, state:'stopped', script_execution:'error', last_step:'action/0', error:'FIXTURE_PRIVATE', config:{payload:'FIXTURE_PRIVATE'}, context:{secret:'FIXTURE_PRIVATE'}, trace:{'action/0':[{error:'FIXTURE_PRIVATE',result:{payload:'FIXTURE_PRIVATE'},changed_variables:{value:'FIXTURE_PRIVATE'}}]}};
+  const config = {config:{triggers:[{platform:'state',private:'FIXTURE_PRIVATE'}],actions:[{data:'FIXTURE_PRIVATE'}],variables:{secret:'FIXTURE_PRIVATE'},mode:'single'}};
+  for (const [command,response] of [[['trace','automation','fixture','fixture_run'],trace],[['automation-config','automation.fixture'],config]]) {
+    socket(undefined,response);
+    const summary = await main(command);
+    assert.equal(summary.summary,true);
+    assert.doesNotMatch(JSON.stringify(summary), /FIXTURE_PRIVATE/);
+    if (command[0] === 'trace') {
+      assert.equal(summary.trace.error_present,true);
+      assert.deepEqual(summary.trace.steps,[{path:'action/0',visits:1,error:true}]);
+    } else assert.equal(summary.actions,1);
+    process.env.CODEX_HABITAT_SENSITIVE_DETAILS = 'false';
+    const calls = socket(undefined,response);
+    await assert.rejects(main([...command,'--details']), /Sensitive diagnostic details/);
+    assert.deepEqual(calls,[]);
+    process.env.CODEX_HABITAT_SENSITIVE_DETAILS = 'true';
+    assert.deepEqual(await main([...command,'--details']),response);
+    delete process.env.CODEX_HABITAT_SENSITIVE_DETAILS;
+  }
+  socket(undefined,[trace]);
+  assert.equal((await main(['trace','automation','fixture'])).runs[0].run_id,'fixture_run');
+});
+test('read opt-in and one deadline with bounded concurrency', async () => {
+  process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL = 'false';
+  process.env.CODEX_HABITAT_READ_ACCESS = 'true';
+  let pending = 0, peak = 0;
+  const signals = new Set();
+  globalThis.fetch = async (url,{signal}) => {
+    signals.add(signal); pending++; peak=Math.max(peak,pending);
+    await new Promise(resolve=>setTimeout(resolve,2)); pending--;
+    return {ok:true,json:async()=>({entity_id:url.split('/').at(-1),state:'ok'})};
+  };
+  const entities = Array.from({length:20},(_,i)=>'sensor.fixture_'+i);
+  try {
+    const result = await main(['diagnostic-state',...entities]);
+    assert.deepEqual(result.map(r=>r.entity_id),entities);
+    assert.equal(peak,4); assert.equal(signals.size,1);
+  } finally { delete process.env.CODEX_HABITAT_READ_ACCESS; }
 });

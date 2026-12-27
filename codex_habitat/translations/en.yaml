@@ -83,6 +83,16 @@ configuration:
     description: >-
       Create a long-lived access token in your Home Assistant profile. Paste it
       here, not in the terminal or chat. Used only in token mode.
+  home_assistant_read_access:
+    name: Allow read-only investigations through the helper
+    description: >-
+      Enable status, history, dashboard export, validation and similar reads without
+      enabling helper actions that change Home Assistant. Not a container security boundary.
+  allow_sensitive_diagnostic_details:
+    name: Allow sensitive automation and trace details
+    description: >-
+      Permit the explicit --details flag for automation-config and trace. Results may
+      include private values, templates and variables. Leave off unless needed.
   home_assistant_control:
     name: Allow Home Assistant control actions
     description: >-

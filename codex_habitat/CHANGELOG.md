@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.11.0
+
+- Return privacy-conscious trace and automation diagnostic summaries by default; full details require a separate opt-in and explicit `--details`.
+- Allow independent read-only helper access without enabling configuration or device changes. Helper gates are not container isolation.
+- Bound state-query batches with a shared deadline and limited concurrent diagnostic reads.
+- Make persistent Codex memory-setting migration atomic, preserve permissions and validate the replacement before writing it.
+- Verify upstream binary SHA-256 digests, including auto-updated Codex releases. Pin the base image digest and Actions commit SHAs, with weekly dependency update PRs.
+- Omit routine ttyd/libwebsockets notices while retaining errors and warnings.
+- Add privacy, permissions, concurrency, migration and supply-chain regression tests.
+
 ## 1.10.3
 
 - Codex CLI 0.179.0 → [0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0).

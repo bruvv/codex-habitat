@@ -125,6 +125,15 @@ try {
     assert.equal(readFileSync(calls,'utf8'), `check\nhttp://supervisor/core/api/services/${domain}/reload\n`);
   }
   check(shell(['diagnostic-state','sensor.fixture'], {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false'}), 77);
+  const review = {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false',CODEX_HABITAT_READ_ACCESS:'true'};
+  check(shell(['state','light.fixture'],review),0,/brightness/);
+  check(shell(['switch-turn-on','switch.fixture'],review),77);
+  check(shell(['reload','automation'],review),77);
+  check(shell(['restart'],{...review,CODEX_HABITAT_ALLOW_HOME_ASSISTANT_RESTART:'true'}),77);
+  check(script('codex-habitat-registry.mjs',['areas'],review),0,/Lounge/);
+  check(script('codex-habitat-registry.mjs',['device-area','media_player.fixture','lounge'],review),1,/disabled/);
+  check(script('codex-habitat-bluetooth.mjs',['bluetooth-info','01234567890123456789012345'],review),0,/saved_mode/);
+  check(script('codex-habitat-bluetooth.mjs',['bluetooth-mode','01234567890123456789012345','passive'],review),1,/disabled/);
   for (const domain of ['light','media_player','remote','switch','automation','cover','input_number']) {
     check(shell(['state',`${domain}.fixture`]));
   }
