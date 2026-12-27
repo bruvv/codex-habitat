@@ -168,7 +168,7 @@ validate the configuration again immediately before the service call.
 The `codex-habitat-ha` helper supports:
 
 - `status` and `check` for connectivity and configuration validation.
-- `reload automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|core|dashboard-resources`. YAML reloads require a valid configuration and the matching native service to be available.
+- `reload automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|mqtt|shell-command|core|dashboard-resources`. YAML reloads require a valid configuration and the matching native service to be available.
 - `restart`, which refuses to proceed unless the configuration check passes.
 - `state <entity_id> [...]` reads 1–20 states from the `light`, `media_player`, `remote`, `switch`, `automation`, `cover`, or `input_number` domains, returning selected attributes only.
 - `switch-turn-on <entity_id>` calls the native switch action for one explicit switch and returns the state reported by Home Assistant. The reported state does not confirm physical operation.
@@ -234,6 +234,11 @@ physical behavior. No reload or restart is needed for these diagnostic reads.
 `reload input-number` separately reloads YAML input-number helpers through the
 native `input_number.reload` service; it does not change their values.
 `reload input-text` similarly reloads YAML text helpers through `input_text.reload`.
+`reload mqtt` reloads the MQTT YAML configuration through `mqtt.reload`;
+`reload shell-command` reloads YAML shell command definitions through
+`shell_command.reload` without invoking the configured commands. Both require
+control access and a successful Core configuration check. MQTT reload may affect
+MQTT entities, so use it only when requested and necessary.
 
 ## Dashboard working files
 

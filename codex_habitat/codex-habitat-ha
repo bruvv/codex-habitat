@@ -36,7 +36,7 @@ Commands:
   bluetooth-mode <entry_id> <auto|active|passive>
                                  Set and verify its scan mode using native HA options.
   check                          Validate configuration.yaml and included configuration.
-  reload <automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|core|dashboard-resources>
+  reload <automation|script|scene|group|template|custom-templates|input-boolean|input-number|input-text|rest-command|mqtt|shell-command|core|dashboard-resources>
                                  Validate YAML before reloading a supported configuration area.
   restart                        Validate configuration, then restart Home Assistant Core.
 
@@ -173,7 +173,7 @@ case "${1:-}" in
     if [ "$#" -ne 2 ]; then usage >&2; exit 64; fi
     service=reload
     case "$2" in
-      automation|script|scene|group|template|input-boolean|input-number|input-text|rest-command)
+      automation|script|scene|group|template|input-boolean|input-number|input-text|rest-command|mqtt|shell-command)
         domain="${2//-/_}" ;;
       custom-templates) domain=homeassistant; service=reload_custom_templates ;;
       core) domain=homeassistant; service=reload_core_config ;;

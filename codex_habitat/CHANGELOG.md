@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.11.1
+
+- Support `codex-habitat-ha reload mqtt` and `reload shell-command` using the respective native Home Assistant services, with existing control permissions and configuration validation.
+- Test both allowlisted actions, invalid configuration, disabled control, and extra arguments without calling a live Home Assistant instance.
+
 ## 1.11.0
 
 - Return privacy-conscious trace and automation diagnostic summaries by default; full details require a separate opt-in and explicit `--details`.

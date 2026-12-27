@@ -39,7 +39,7 @@ case "\${!#}" in
     else
       printf '{"result":"valid"}'
     fi ;;
-  */services/input_boolean/reload|*/services/input_number/reload|*/services/input_text/reload|*/services/rest_command/reload|*/services/homeassistant/reload_custom_templates)
+  */services/input_boolean/reload|*/services/input_number/reload|*/services/input_text/reload|*/services/rest_command/reload|*/services/mqtt/reload|*/services/shell_command/reload|*/services/homeassistant/reload_custom_templates)
     [[ "$7" == POST && "\${@: -2:1}" == '{}' ]] || exit 99
     printf '%s\\n' "\${!#}" >> "$HA_FIXTURE_CALLS"
     printf '[]' ;;
@@ -119,11 +119,26 @@ try {
   writeFileSync(calls, '');
   check(shell(['reload','input-boolean'], {FIXTURE_INVALID_YAML:'true'}), 1, /bad YAML/);
   assert.equal(readFileSync(calls,'utf8'), 'check\n');
-  for (const [target, domain] of [['input-boolean','input_boolean'], ['rest-command','rest_command']]) {
+  for (const [target, domain] of [['input-boolean','input_boolean'], ['rest-command','rest_command'], ['mqtt','mqtt'], ['shell-command','shell_command']]) {
     writeFileSync(calls, '');
     check(shell(['reload',target]));
     assert.equal(readFileSync(calls,'utf8'), `check\nhttp://supervisor/core/api/services/${domain}/reload\n`);
   }
+  for (const target of ['mqtt','shell-command']) {
+    writeFileSync(calls, '');
+    check(shell(['reload',target], {FIXTURE_INVALID_YAML:'true'}), 1, /bad YAML/);
+    assert.equal(readFileSync(calls,'utf8'), 'check\n');
+    for (const [command, overrides, status] of [
+      [['reload',target], {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false',CODEX_HABITAT_READ_ACCESS:'true'},77],
+      [['reload',target,'extra'], {},64],
+      [['reload',target], {SUPERVISOR_TOKEN:''},78],
+    ]) {
+      writeFileSync(calls,'');
+      check(shell(command,overrides),status);
+      assert.equal(readFileSync(calls,'utf8'),'');
+    }
+  }
+  check(shell(['--help']),0,/rest-command\|mqtt\|shell-command/);
   check(shell(['diagnostic-state','sensor.fixture'], {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false'}), 77);
   const review = {CODEX_HABITAT_HOME_ASSISTANT_CONTROL:'false',CODEX_HABITAT_READ_ACCESS:'true'};
   check(shell(['state','light.fixture'],review),0,/brightness/);
