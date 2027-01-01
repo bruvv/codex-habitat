@@ -48,6 +48,8 @@ esac
 `, {mode:0o755});
 const mock = `
 let saved = 'auto';
+const areaFixture = {area_id:'lounge',name:'Lounge',temperature_entity_id:null,humidity_entity_id:'sensor.retired'};
+let orphan = {entity_id:'example.orphan',config_entry_id:null,device_id:null,disabled_by:null};
 const entryId = '01234567890123456789012345';
 globalThis.fetch = async (url, options) => {
   if (!String(url).startsWith('http://supervisor/core/api/config/config_entries/options/flow')) throw Error('Unexpected URL');
@@ -69,8 +71,19 @@ globalThis.WebSocket = class {
       if (process.env.FIXTURE_REJECT === 'true') { this.emit({type:'result',id:msg.id,success:false,error:{code:'fixture_rejection'}}); return; }
       let result;
       switch(msg.type) {
-        case 'config/area_registry/list': result=[{area_id:'lounge',name:'Lounge'}]; break;
-        case 'config/entity_registry/list': result=[{entity_id:'media_player.fixture',device_id:'device',area_id:process.env.FIXTURE_CONFLICT ? 'other' : null}]; break;
+        case 'config/area_registry/list': result=[areaFixture]; break;
+        case 'config/area_registry/update':
+          if (msg.area_id !== 'lounge') throw Error('Unexpected area');
+          for (const field of ['temperature_entity_id','humidity_entity_id']) if (field in msg) areaFixture[field]=msg[field];
+          result={}; break;
+        case 'get_states': result=[{entity_id:'sensor.fixture',state:'20',attributes:{device_class:'temperature'}}, ...(process.env.FIXTURE_LIVE ? [{entity_id:'example.orphan',state:'on'}] : [])]; break;
+        case 'config/entity_registry/get':
+          if (msg.entity_id !== 'example.orphan') throw Error('Unexpected entity');
+          result={...orphan, config_entry_id:process.env.FIXTURE_OWNER ? 'fixture-owner' : null}; break;
+        case 'config/entity_registry/remove':
+          if (msg.entity_id !== 'example.orphan') throw Error('Unexpected entity');
+          orphan=null; result={}; break;
+        case 'config/entity_registry/list': result=[{entity_id:'media_player.fixture',device_id:'device',area_id:process.env.FIXTURE_CONFLICT ? 'other' : null}, ...(orphan ? [orphan] : [])]; break;
         case 'config/device_registry/list': result=[{id:'device',name:'Fixture',area_id:saved}]; break;
         case 'config/device_registry/update': saved=msg.area_id; result={}; break;
         case 'config_entries/get_single': result={config_entry:{domain:'bluetooth',state:'loaded',disabled_by:null}}; break;
@@ -160,6 +173,18 @@ try {
   check(script('codex-habitat-registry.mjs', ['device-area','media_player.fixture','lounge'], {FIXTURE_CONFLICT:'true'}), 1, /conflict/);
   check(script('codex-habitat-registry.mjs', ['areas','extra']), 1, /Unexpected/);
   check(script('codex-habitat-registry.mjs', ['areas'], {FIXTURE_REJECT:'true'}), 1, /fixture_rejection/);
+  check(script('codex-habitat-registry.mjs', ['area-sensors','lounge'], review), 0, /humidity_entity_id/);
+  check(shell(['area-sensor','lounge','humidity','-'], review),77);
+  check(shell(['entity-remove-orphan','example.orphan'], review),77);
+  check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','temperature','sensor.fixture'],review),1,/disabled/);
+  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan'],review),1,/disabled/);
+  check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','temperature','sensor.fixture']),0,/"verified": true/);
+  check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','humidity','-']),0,/"humidity_entity_id": null/);
+  check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','humidity','sensor.fixture']),1,/wrong device class/);
+  check(script('codex-habitat-registry.mjs', ['area-sensor','missing','humidity','-']),1,/does not exist/);
+  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan']),0,/"removed": true/);
+  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan'],{FIXTURE_OWNER:'true'}),1,/configured owner/);
+  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan'],{FIXTURE_LIVE:'true'}),1,/live state/);
   const id = '01234567890123456789012345';
   check(script('codex-habitat-bluetooth.mjs', ['bluetooth-info',id]), 0, /"saved_mode": "auto"/);
   check(script('codex-habitat-bluetooth.mjs', ['bluetooth-mode',id,'passive']), 0, /"saved_mode": "passive"/);
