@@ -90,7 +90,8 @@ async function fixture(browser, engine) {
     const idle=()=>waitFor(()=>page.evaluate(()=>{
         const t=window.term;if(!t||t.options.disableStdin)return false;
         const b=t.buffer.active;
-        return b.getLine(b.baseY+b.cursorY)?.translateToString(true).trimEnd().endsWith('FIXTURE>');
+        // A transfer progress line may leave text to the right of a new prompt.
+        return b.getLine(b.baseY+b.cursorY)?.translateToString(true).startsWith('FIXTURE>');
     }),'new shell prompt and stdin enabled');
     const command=async cmd=>{await page.evaluate(text=>{term.focus();term.paste(text);},cmd);await page.keyboard.press('Enter');};
     const marker=async(name)=>{await command(`printf 'FIX%s\\n' '${name}'`);await waitFor(()=>scan('FIX'+name),name);};
