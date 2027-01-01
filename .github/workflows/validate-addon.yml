@@ -93,16 +93,27 @@ jobs:
         run: |
           run_id="${{ github.event.pull_request.number || github.run_id }}"
           image="codex-habitat:pr-${run_id}-${{ matrix.arch }}"
-          test_image="${image}-browser-test"
           fixture="$(mktemp -d)"
-          trap 'docker image rm "$test_image" >/dev/null 2>&1 || true; rm -rf "$fixture"' EXIT
-          # ZMODEM utilities are fixture-only, not shipped in the add-on.
-          printf 'FROM %s\nRUN apk add --no-cache lrzsz\n' "$image" |
-            docker build --tag "$test_image" --file - "$fixture"
+          trap 'rm -rf "$fixture"' EXIT
+          # Alpine has no lrzsz package. Use the runner's signed Ubuntu package
+          # and its own loader/libs only inside this disposable test fixture.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lrzsz
+          mkdir -p "$fixture/bin" "$fixture/lib" "$fixture/host"
+          for command in rz sz; do
+            source="$(command -v "$command")"
+            cp -L "$source" "$fixture/host/$command"
+            while read -r library; do cp -L "$library" "$fixture/lib/"; done < <(
+              ldd "$source" | awk '$2=="=>" && $3~/^\//{print $3} $1~/^\//{print $1}'
+            )
+            printf '#!/bin/sh\nexec /fixture-zmodem/lib/ld-linux-x86-64.so.2 --library-path /fixture-zmodem/lib /fixture-zmodem/host/%s "$@"\n' "$command" > "$fixture/bin/$command"
+            chmod +x "$fixture/bin/$command"
+          done
+          test -x "$fixture/lib/ld-linux-x86-64.so.2"
           cd .github/terminal-browser
           npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium firefox webkit
-          HABITAT_TEST_IMAGE="$test_image" ENGINES=chromium,firefox,webkit node test-transfer.cjs
+          HABITAT_TEST_IMAGE="$image" HABITAT_ZMODEM_FIXTURE="$fixture" ENGINES=chromium,firefox,webkit node test-transfer.cjs
 
       - name: Verify runtime dependencies
         env:

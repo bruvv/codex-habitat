@@ -12,7 +12,8 @@ const {setTimeout: delay} = require('node:timers/promises');
 const {WebSocketServer, WebSocket} = require(process.env.WS_MODULE || 'ws');
 const pw = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const image = process.env.HABITAT_TEST_IMAGE;
-assert.ok(image, 'HABITAT_TEST_IMAGE must identify the isolated built addon fixture image');
+const zmodem = process.env.HABITAT_ZMODEM_FIXTURE;
+assert.ok(image && zmodem, 'Supply the built addon image and the isolated ZMODEM fixture directory.');
 const data = Buffer.from([0,1,2,3,7,10,13,24,27,127,128,255,42,...Buffer.from('synthetic file\n漢🥼\n')]);
 const expected = [...data];
 const root = mkdtempSync(join(process.env.FIXTURE_TMPDIR || tmpdir(), 'habitat-transfer-'));
@@ -41,6 +42,7 @@ async function fixture(browser, engine, persistent=false) {
     // Both the container backend and synthetic ingress proxy bind loopback.
     proc=spawn('docker',['run','--rm','--name',container,'--network','host',
         '--volume',work+':'+work,'--workdir',work,'--env','HISTFILE=/dev/null','--env','PS1=FIXTURE> ',
+        '--volume',zmodem+':/fixture-zmodem:ro','--env','PATH=/fixture-zmodem/bin:/usr/local/bin:/usr/bin:/bin:/sbin',
         '--entrypoint','/usr/local/bin/ttyd',image,'--interface','127.0.0.1','--port',String(serverPort),'--writable',
         ...transferArgs,'--client-option','scrollback=5000','--client-option','disableLeaveAlert=true','--',...commandArgs],
         {stdio:['ignore','ignore','pipe']});
@@ -107,6 +109,7 @@ async function fixture(browser, engine, persistent=false) {
     const marker=async(name)=>{await command(`printf 'FIX%s\\n' '${name}'`);await waitFor(()=>scan('FIX'+name),name);};
     try {
         await page.goto(origin+prefix); await page.waitForFunction(()=>window.term?.element);
+        await page.locator('#codex-habitat-history-rail').waitFor({state:'attached'});
         await waitFor(()=>scan('FIXTURE>'),'shell ready');
         await marker('BEGIN');await idle();
         if(persistent){

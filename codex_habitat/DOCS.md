@@ -321,8 +321,7 @@ not the Codex prompt:
 Turn transfer off again if it interferes with pasting. For many files, upload
 a ZIP archive. If the picker never appears, try opening Home Assistant over
 HTTPS, for example through Nabu Casa. The trzsz browser file/directory picker
-needs a browser that implements the File System Access API; the same constraint
-is required by the upstream browser file-transfer protocol.
+needs a browser that implements the File System Access API.
 
 ## Troubleshooting
 
