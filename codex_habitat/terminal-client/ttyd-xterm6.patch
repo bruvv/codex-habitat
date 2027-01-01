@@ -8,6 +8,15 @@
  import { WebglAddon } from '@xterm/addon-webgl';
  import { FitAddon } from '@xterm/addon-fit';
  import { WebLinksAddon } from '@xterm/addon-web-links';
+@@ -36,7 +35,7 @@
+ }
+ type Preferences = ITerminalOptions & ClientOptions;
+
+-export type RendererType = 'dom' | 'canvas' | 'webgl';
++export type RendererType = 'dom' | 'webgl';
+
+ export interface ClientOptions {
+     rendererType: RendererType;
 @@ -85,7 +84,6 @@
      private fitAddon = new FitAddon();
      private overlayAddon = new OverlayAddon();
@@ -63,7 +72,7 @@
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
          const { socket, register } = this;
 
-@@ -455,65 +457,30 @@
+@@ -455,65 +457,29 @@
      @bind
      private setRendererType(value: RendererType) {
          const { terminal } = this;
@@ -75,8 +84,7 @@
 -            }
 -            this.canvasAddon = undefined;
 -        };
-+        // xterm.js 6 removed the experimental Canvas addon. The stock ttyd
-+        // client is still available for the explicit Canvas preference.
++        // xterm.js 6 uses WebGL or its built-in DOM renderer.
          const disposeWebglRenderer = () => {
 -            try {
 -                this.webglAddon?.dispose();
@@ -148,3 +156,13 @@
          }
      }
  }
+--- a/src/components/app.tsx
++++ b/src/components/app.tsx
+@@ -21,6 +21,7 @@
+ } as ClientOptions;
+ const termOptions = {
+     fontSize: 13,
++    scrollback: 5000,
+     fontFamily: 'Consolas,Liberation Mono,Menlo,Courier,monospace',
+     theme: {
+         foreground: '#d2d2d2',

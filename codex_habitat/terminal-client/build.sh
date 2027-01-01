@@ -1,8 +1,9 @@
 #!/bin/sh
-# Build the original MIT-licensed ttyd browser client only; the PTY server is unchanged.
+# Rebuild exact MIT-licensed ttyd source with the single modern browser page.
 set -eu
 cd "$(dirname "$0")"
 out="$1"
+version="${2:-1.7.7}"
 commit=40e79c706be14029b391f369bee6613c31667abb
 archive_sha=1f6f53a5021a2cee4af9b975f3dc7a3185bd261c23a84f7b680285f6c1a50341
 work="$(mktemp -d)"
@@ -19,4 +20,9 @@ npm ci --ignore-scripts --no-audit --no-fund
 # Preserve ttyd's upstream fix for a ZMODEM session closing with non-OO bytes.
 patch -d node_modules/zmodem.js -p1 < "$upstream/html/.yarn/patches/zmodem.js-npm-0.1.10-e5537fa2ed.patch"
 patch -d "$upstream/html" -p1 < ttyd-xterm6.patch
-node build.mjs "$upstream" "$out"
+node build.mjs "$upstream"
+cmake -S "$upstream" -B "$work/build" -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build "$work/build" --parallel 2
+install -m 0755 "$work/build/ttyd" "$out"
+strip "$out"
+"$out" --version | grep -F "ttyd version $version"

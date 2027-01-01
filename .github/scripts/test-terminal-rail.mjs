@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
-import {readFileSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {spawnSync} from 'node:child_process';
 
 const root = resolve('codex_habitat');
 const source = readFileSync(join(root, 'terminal-history-rail.js'), 'utf8');
@@ -93,27 +91,4 @@ test('when browser scrollback is empty the buttons still forward wheel events fo
   for(let i=0;i<10;i++)t.pointermove(f.event(1,380));
   f.frame();t.pointerup(f.event(1,380));
   assert.deepEqual(f.wheel,[-360,360,-360,360]);
-});
-
-test('injects one validated rail into ttyd HTML, rejects invalid or duplicate input',()=>{
-  const dir=mkdtempSync(join(tmpdir(),'habitat-rail-'));
-  const path=join(dir,'terminal.html');
-  const original='<html><head></head><body><script>window.o={fontSize:13,}</script></body></html>';
-  const prepare=(scrollback='5000')=>spawnSync(process.execPath,[join(root,'prepare-terminal-client.mjs'),path,scrollback],{encoding:'utf8'});
-  try {
-    writeFileSync(path,original);
-    assert.equal(prepare().status,0);
-    const html=readFileSync(path,'utf8');
-    assert.match(html,/scrollback:5000,fontSize:13,/);
-    assert.ok(html.includes(source));
-    assert.equal((html.match(/<script id="codex-habitat-history-rail-script">/g)||[]).length,1);
-    assert.notEqual(prepare().status,0);
-    assert.equal(readFileSync(path,'utf8'),html);
-    writeFileSync(path,'invalid');
-    assert.notEqual(prepare().status,0);
-    assert.equal(readFileSync(path,'utf8'),'invalid');
-    writeFileSync(path,original);
-    assert.notEqual(prepare('50001').status,0);
-    assert.equal(readFileSync(path,'utf8'),original);
-  } finally {rmSync(dir,{recursive:true,force:true})}
 });

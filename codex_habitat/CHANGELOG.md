@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Build the verified ttyd frontend with stable xterm.js 6 and matching addons. Keep the native ttyd server, opt-in file transfer, and the legacy browser client as default, with the modern client opt-in. Canvas automatically uses the legacy client because xterm.js 6 removed that renderer.
+- Build native ttyd 1.7.7 from verified source with a single embedded xterm.js 6 frontend, WebGL acceleration and automatic DOM fallback. Preserve the optimized history rail and opt-in file transfer; remove obsolete browser-client and renderer settings.
 - Run automated browser regression fixtures only on isolated Linux, not on user desktops.
 
 ## 1.13.0

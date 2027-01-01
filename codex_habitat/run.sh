@@ -2,7 +2,6 @@
 set -euo pipefail
 
 readonly CODEX_DATA_DIR="/config/codex"
-readonly TERMINAL_INDEX="/tmp/codex-habitat-terminal.html"
 
 mkdir -p "${CODEX_DATA_DIR}"
 export CODEX_HOME="${CODEX_DATA_DIR}"
@@ -31,20 +30,6 @@ esac
 FONT_SIZE="$(bashio::config 'terminal_font_size')"
 SCROLLBACK="$(bashio::config 'terminal_scrollback')"
 THEME="$(bashio::config 'terminal_theme')"
-TERMINAL_RENDERER="$(bashio::config 'terminal_renderer' 'webgl')"
-case "${TERMINAL_RENDERER}" in
-  webgl|canvas|dom) ;;
-  *) TERMINAL_RENDERER=webgl ;;
-esac
-
-TERMINAL_CLIENT="$(bashio::config 'terminal_client' 'legacy')"
-case "${TERMINAL_CLIENT}" in
-  modern|legacy) ;;
-  *) TERMINAL_CLIENT=legacy ;;
-esac
-# Canvas was removed by xterm.js 6. Keep the official ttyd 5.x client for it.
-if [ "${TERMINAL_RENDERER}" = canvas ]; then TERMINAL_CLIENT=legacy; fi
-
 PERSIST="$(bashio::config 'session_persistence')"
 PRESERVE_HISTORY="$(bashio::config 'preserve_terminal_history')"
 PATCH_COMPATIBILITY_MODE="$(bashio::config 'patch_compatibility_mode')"
@@ -148,7 +133,6 @@ fi
 # This name must stay independent of login-menu revisions so a sign-in change
 # never replaces a user's persistent terminal session.
 readonly SESSION_NAME="home-assistant-codex-${MODEL}-${TERMINAL_MODE}-device-code-v2"
-TTYD_INDEX_ARGS=()
 
 if [ "${PERSIST}" = "true" ]; then
   # tmux preserves the live Codex process across Home Assistant navigation.
@@ -173,7 +157,7 @@ if [ -n "${REQUESTED_REASONING_EFFORT:-}" ]; then
 fi
 bashio::log.info "Reasoning effort: ${REASONING_EFFORT}."
 bashio::log.info "Terminal history mode: ${TERMINAL_MODE}."
-bashio::log.info "Terminal renderer: ${TERMINAL_RENDERER}."
+bashio::log.info "Terminal client: xterm.js 6.0.0 (WebGL with DOM fallback)."
 bashio::log.info "First-time sign-in uses the Codex Habitat device-code method by default."
 if [ "${PATCH_COMPATIBILITY_MODE}" = "true" ]; then
   bashio::log.info "Patch compatibility mode: true (new Codex sessions start with sandbox danger-full-access)."
@@ -198,36 +182,6 @@ if [ "${MEMORIES}" = "true" ]; then
   bashio::log.info "Codex memories: true (new Codex sessions start with the memories feature enabled)."
 else
   bashio::log.info "Codex memories: false (default; Codex keeps any setting made with /memories)."
-fi
-
-# Choose the prebuilt xterm.js 6 browser frontend or the exact client in ttyd.
-# Client preparation never changes the PTY server or the Ingress configuration.
-prepare_terminal_client() {
-  node /usr/local/share/codex-habitat/prepare-terminal-client.mjs "${TERMINAL_INDEX}" "${SCROLLBACK}"
-}
-if [ "${TERMINAL_CLIENT}" = modern ] &&
-   cp /usr/local/share/codex-habitat/ttyd-xterm6.html "${TERMINAL_INDEX}" &&
-   prepare_terminal_client; then
-  TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
-  bashio::log.info "Terminal client: xterm.js 6.0.0."
-  bashio::log.info "Enabled terminal history rail."
-else
-  if [ "${TERMINAL_CLIENT}" = modern ]; then
-    bashio::log.warning "Modern client unavailable; using the official ttyd client."
-  fi
-  bashio::log.info "Terminal client: legacy ttyd."
-  GZIP_OFFSET="$(LC_ALL=C grep -abo $'\x1f\x8b\x08' /usr/local/bin/ttyd | head -n 1 | LC_ALL=C cut -d: -f1 || true)"
-  if [ -n "${GZIP_OFFSET}" ]; then
-    tail -c "+$((GZIP_OFFSET + 1))" /usr/local/bin/ttyd | gzip -dc 2>/dev/null > "${TERMINAL_INDEX}" || true
-    if prepare_terminal_client; then
-      TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
-      bashio::log.info "Enabled terminal history rail."
-    else
-      bashio::log.warning "Could not prepare the terminal history rail; using ttyd's standard page."
-    fi
-  else
-    bashio::log.warning "Could not locate ttyd's browser client; using ttyd's standard page."
-  fi
 fi
 
 # enableZmodem/enableTrzsz turn on ttyd's browser-side file transfer so the
@@ -260,10 +214,8 @@ exec /usr/local/bin/ttyd \
   --debug 3 \
   --terminal-type xterm-256color \
   --client-option "macOptionClickForcesSelection=true" \
-  --client-option "rendererType=${TERMINAL_RENDERER}" \
   --client-option "fontSize=${FONT_SIZE}" \
   --client-option "scrollback=${SCROLLBACK}" \
   --client-option "theme=${TERMINAL_THEME}" \
   "${TTYD_TRANSFER_ARGS[@]}" \
-  "${TTYD_INDEX_ARGS[@]}" \
   bash -lc "${COMMAND}"

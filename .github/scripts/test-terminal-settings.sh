@@ -59,15 +59,10 @@ load_command
 test "${COMMAND}" = 'exec /usr/local/bin/codex-habitat-session default inline'
 printf '%s\n' 'PASS: non-persistent sessions still launch directly.'
 
-# Verify the actual startup selection stanza without starting the add-on.
-for row in 'legacy webgl legacy' 'modern webgl modern' 'modern dom modern' 'modern canvas legacy' 'unrecognized webgl legacy'; do
-  read -r configured renderer expected <<< "$row"
-  bashio::config() { printf '%s' "$configured"; }
-  # The sourced startup stanza consumes this value.
-  # shellcheck disable=SC2034
-  TERMINAL_RENDERER="$renderer"
-  # shellcheck disable=SC1090,SC2016
-  source <(sed -n '/^TERMINAL_CLIENT="/,/^if \[ "${TERMINAL_RENDERER}" = canvas \]/p' "$run_file")
-  test "$TERMINAL_CLIENT" = "$expected"
-done
-printf '%s\n' 'PASS: modern is opt-in; explicit Canvas, invalid values and default use the legacy client.'
+# Removed options are ignored by Supervisor rather than validated as stale enums.
+if grep -Eq '^  terminal_(client|renderer):' codex_habitat/config.yaml ||
+   grep -Eq "bashio::config 'terminal_(client|renderer)'" "$run_file"; then
+  echo 'Obsolete browser setting still present.' >&2
+  exit 1
+fi
+printf '%s\n' 'PASS: no obsolete terminal-client or renderer configuration is consumed.'
