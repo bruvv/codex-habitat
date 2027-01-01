@@ -22,6 +22,11 @@ configuration:
   terminal_theme:
     name: Terminal theme
     description: Dark or light terminal colors.
+  terminal_renderer:
+    name: Terminal renderer
+    description: >-
+      WebGL is the default. Try Canvas or DOM if your browser or GPU has
+      rendering problems. This changes browser rendering only, not Codex.
   session_persistence:
     name: Session persistence
     description: >-

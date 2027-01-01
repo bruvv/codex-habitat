@@ -92,6 +92,7 @@ COPY run.sh /run.sh
 COPY migrate-memory.sh /usr/local/bin/codex-habitat-migrate-memory
 COPY session.sh /usr/local/bin/codex-habitat-session
 COPY AGENTS.md.template /usr/local/share/codex-habitat/AGENTS.md.template
+COPY prepare-terminal-client.mjs terminal-history-rail.js /usr/local/share/codex-habitat/
 COPY codex-habitat-ha /usr/local/bin/codex-habitat-ha
 COPY codex-habitat-bluetooth.mjs codex-habitat-registry.mjs codex-habitat-dashboard.mjs codex-habitat-diagnostics.mjs /usr/local/bin/
 COPY codex-habitat-mcp.mjs /usr/local/bin/

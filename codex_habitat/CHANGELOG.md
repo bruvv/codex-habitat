@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Coalesce terminal history-rail updates by animation frame, cache layout until resize, and stop idle polling to reduce browser main-thread work.
+- Expose the native ttyd WebGL, Canvas and DOM renderer choices for browser-specific troubleshooting, preserving WebGL as the default.
+
 ## 1.12.1
 
 - Fix orphan-entity previews and confirmed removal on Home Assistant Core versions with the legacy area registry, including 2026.12.4. Keep all ownership, live-state, reference and confirmation checks; reject incomplete or malformed schemas.
