@@ -15,7 +15,7 @@ const ttyd = process.env.TTYD_BIN || '/usr/local/bin/ttyd';
 const client = resolve(process.env.HABITAT_CLIENT_HTML || '/usr/local/share/codex-habitat/ttyd-xterm6.html');
 const data = Buffer.from([0,1,2,3,7,10,13,24,27,127,128,255,42,...Buffer.from('synthetic file\n漢🥼\n')]);
 const expected = [...data];
-const root = mkdtempSync(join(tmpdir(), 'habitat-transfer-'));
+const root = mkdtempSync(join(process.env.FIXTURE_TMPDIR || tmpdir(), 'habitat-transfer-'));
 let proc, server, wss;
 const connections = new Set();
 const closeAll = () => {for (const s of connections) s.terminate();};
@@ -36,11 +36,14 @@ async function fixture(browser, engine) {
     const serverPort=await port();
     proc=spawn(ttyd,['--interface','127.0.0.1','--port',String(serverPort),'--writable','--index',client,
         '--client-option','rendererType=webgl','--client-option','enableZmodem=true','--client-option','enableTrzsz=true',
-        '--client-option','scrollback=5000','--client-option','disableLeaveAlert=true','bash','--noprofile','--norc','-i'],
+        '--client-option','scrollback=5000','--client-option','disableLeaveAlert=true','--','/bin/bash','--noprofile','--norc','-i'],
         {cwd:work,env:{...process.env,HISTFILE:'/dev/null',PS1:'FIXTURE> ',TERM:'xterm-256color'},stdio:['ignore','ignore','pipe']});
     let procLog=''; proc.stderr.on('data',d=>procLog=(procLog+d.toString()).slice(-4000));
     const backend=`http://127.0.0.1:${serverPort}`;
-    await waitFor(async()=>{try{return (await fetch(backend,{signal:AbortSignal.timeout(2500)})).ok;}catch{return false;}},'ttyd');
+    await waitFor(async()=>{
+        if(proc.exitCode!==null||proc.signalCode!==null)throw Error('ttyd exited: '+procLog);
+        try{const response=await fetch(backend,{signal:AbortSignal.timeout(5000)});await response.arrayBuffer();return response.ok;}catch{return false;}
+    },'ttyd');
     const prefix='/api/hassio_ingress/synthetic-dynamic-7d91/';
     let origin;
     const authorized=req=>req.url.startsWith(prefix)&&(req.headers.cookie||'').split(';').map(s=>s.trim()).includes('fixture=authorized');
@@ -84,25 +87,49 @@ async function fixture(browser, engine) {
         for(let i=Math.max(0,b.length-80);i<b.length;i++) if(b.getLine(i)?.translateToString(true).includes(m))return true;
         return false;
     },marker);
+    const idle=()=>waitFor(()=>page.evaluate(()=>{
+        const t=window.term;if(!t||t.options.disableStdin)return false;
+        const b=t.buffer.active;
+        return b.getLine(b.baseY+b.cursorY)?.translateToString(true).trimEnd().endsWith('FIXTURE>');
+    }),'new shell prompt and stdin enabled');
     const command=async cmd=>{await page.evaluate(text=>{term.focus();term.paste(text);},cmd);await page.keyboard.press('Enter');};
     const marker=async(name)=>{await command(`printf 'FIX%s\\n' '${name}'`);await waitFor(()=>scan('FIX'+name),name);};
     try {
         await page.goto(origin+prefix); await page.waitForFunction(()=>window.term?.element);
         await waitFor(()=>scan('FIXTURE>'),'shell ready');
-        await marker('BEGIN');
+        await marker('BEGIN');await idle();
+        // Exercise xterm's browser clipboard event handlers without reading or
+        // modifying the user's OS clipboard (the entire browser is synthetic).
+        await page.evaluate(()=>{
+            const clipboardData=new DataTransfer();
+            clipboardData.setData('text/plain',"printf 'FIX%s\\n' 'CLIPBOARD'");
+            term.element.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+        });
+        await page.keyboard.press('Enter');await waitFor(()=>scan('FIXCLIPBOARD'),'clipboard paste');await idle();
+        const copied=await page.evaluate(()=>{
+            const b=term.buffer.active;
+            for(let i=0;i<b.length;i++) if(b.getLine(i)?.translateToString(true)==='FIXCLIPBOARD'){
+                term.select(0,i,'FIXCLIPBOARD'.length);
+                const clipboardData=new DataTransfer();
+                term.element.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData}));
+                const text=clipboardData.getData('text/plain');term.clearSelection();term.focus();return text;
+            }
+            return null;
+        });
+        assert.equal(copied,'FIXCLIPBOARD');
         await command('rz -y');
         await page.locator('.file-input').waitFor({state:'attached',timeout:15000});
         await page.locator('.file-input').setInputFiles({name:'zupload.bin',mimeType:'application/octet-stream',buffer:data});
-        await waitFor(()=>fileMatches(join(work,'zupload.bin')),'ZMODEM upload');await marker('ZU');
+        await waitFor(()=>fileMatches(join(work,'zupload.bin')),'ZMODEM upload');await idle();await marker('ZU');await idle();
         const downloading=page.waitForEvent('download',{timeout:15000});await command('sz zdownload.bin');
-        const download=await downloading;assert.ok(readFileSync(await download.path()).equals(data),'ZMODEM download bytes');await marker('ZD');
-        await command('trz -y');await waitFor(()=>fileMatches(join(work,'tupload.bin')),'trzsz upload');await marker('TU');
+        const download=await downloading;assert.ok(readFileSync(await download.path()).equals(data),'ZMODEM download bytes');await idle();await marker('ZD');await idle();
+        await command('trz -y');await waitFor(()=>fileMatches(join(work,'tupload.bin')),'trzsz upload');await idle();await marker('TU');await idle();
         await command('tsz tdownload.bin');
         await waitFor(()=>page.evaluate(async expected=>{
             try{const dir=await navigator.storage.getDirectory();const f=await (await dir.getFileHandle('tdownload.bin')).getFile();return JSON.stringify([...new Uint8Array(await f.arrayBuffer())])===JSON.stringify(expected);}catch{return false;}
-        },expected),'trzsz download');await marker('TD');
+        },expected),'trzsz download');await idle();await marker('TD');await idle();
         assert.deepEqual(errors,[]);
-        console.log(JSON.stringify({engine,zmodemUpload:true,zmodemDownload:true,trzszUpload:true,trzszDownload:true,shellInputAfterEach:true,hostPicker:'OPFS shim',errors}));
+        console.log(JSON.stringify({engine,clipboardEvents:true,zmodemUpload:true,zmodemDownload:true,trzszUpload:true,trzszDownload:true,shellInputAfterEach:true,hostPicker:'OPFS shim',errors}));
     } catch (e) {
         console.error('Synthetic terminal trace:',await page.evaluate(()=>{const b=window.term?.buffer.active;if(!b)return '';return Array.from({length:Math.min(b.length,25)},(_,i)=>b.getLine(b.length-Math.min(b.length,25)+i)?.translateToString(true)).join('\n');}).catch(()=>''));
         console.error(procLog);throw e;
