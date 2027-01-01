@@ -104,7 +104,11 @@ async function fixture(browser, engine) {
         await page.evaluate(()=>{
             const clipboardData=new DataTransfer();
             clipboardData.setData('text/plain',"printf 'FIX%s\\n' 'CLIPBOARD'");
-            term.element.querySelector('textarea').dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData}));
+            // Firefox's synthetic ClipboardEvent constructor may discard the
+            // supplied data; provide it on the fixture event, not the client.
+            const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData});
+            Object.defineProperty(event,'clipboardData',{value:clipboardData});
+            term.focus();term.element.querySelector('textarea').dispatchEvent(event);
         });
         await page.keyboard.press('Enter');await waitFor(()=>scan('FIXCLIPBOARD'),'clipboard paste');await idle();
         const copied=await page.evaluate(()=>{
@@ -112,7 +116,9 @@ async function fixture(browser, engine) {
             for(let i=0;i<b.length;i++) if(b.getLine(i)?.translateToString(true)==='FIXCLIPBOARD'){
                 term.select(0,i,'FIXCLIPBOARD'.length);
                 const clipboardData=new DataTransfer();
-                term.element.dispatchEvent(new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData}));
+                const event=new ClipboardEvent('copy',{bubbles:true,cancelable:true,clipboardData});
+                Object.defineProperty(event,'clipboardData',{value:clipboardData});
+                term.element.dispatchEvent(event);
                 const text=clipboardData.getData('text/plain');term.clearSelection();term.focus();return text;
             }
             return null;
