@@ -174,6 +174,9 @@ The `codex-habitat-ha` helper supports:
 - `switch-turn-on <entity_id>` calls the native switch action for one explicit switch and returns the state reported by Home Assistant. The reported state does not confirm physical operation.
 - `areas`, `media-devices`, and `device-info <entity_id>` inspect media-player/remote devices and their area assignments.
 - `device-area <entity_id> <area_id>` assigns the entire device to an existing area and verifies the result; conflicting entity-area overrides prevent the change.
+- `area-sensors <area_id>` reads configured temperature and humidity entity assignments.
+- `area-sensor <area_id> <temperature|humidity> <entity_id|->` sets one available sensor of the matching device class or clears the assignment with `-`. The update requires control access and verifies the registry readback.
+- `entity-remove-orphan <entity_id>` removes one inactive registry entity with no configuration entry, device, disabled status, or area sensor reference. Confirm removal and check automation, script, scene, dashboard and other references before using it. It requires control access and verifies removal.
 - `bluetooth-info <entry_id>` and `bluetooth-mode <entry_id> <auto|active|passive>` inspect or change a loaded local `hci` adapter through native options flows. The adapter must support passive scanning and expose the mode options form. Changes verify both the saved mode and runtime requested mode; actual scanning may differ from the requested mode.
 
 Entity IDs, device IDs, and area IDs are supplied by the caller or read from
