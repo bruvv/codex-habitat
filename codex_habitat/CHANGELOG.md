@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.0
 
 - Build native ttyd 1.7.7 from verified source with a single embedded xterm.js 6 frontend, WebGL acceleration and automatic DOM fallback. Preserve the optimized history rail and opt-in file transfer; remove obsolete browser-client and renderer settings.
 - Run automated browser regression fixtures only on isolated Linux, not on user desktops.
