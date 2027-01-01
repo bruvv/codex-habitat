@@ -88,20 +88,43 @@ finish a task.
 
 ## Escalate Codex Habitat blockers
 
-When an authorized Home Assistant task is blocked by a Codex Habitat helper
-bug or missing capability, investigate the installed helper and the upstream
-source before handing the task back. If the limitation is reproducible and
-fixable, prepare the smallest upstream change in a separate checkout with
-synthetic regression tests. Follow the repository's contribution instructions.
-When the user has authorized repository contributions for such blockers and
-repository access is available, open a pull request automatically and give the
-user its link and the remaining installation or verification steps. Otherwise
-prepare the patch and request authorization to submit it. Use generic examples
-and never include private household configuration, identifiers, logs, or tokens
-in the pull request. Preserve permission checks, confirmation gates and safety
-validation. Do not patch installed tools, bypass controls, merge, or deploy an
-update without the required authorization. If no safe fix or repository access
-is available, explain the specific blocker and the available next step.
+If an authorized Home Assistant task cannot be completed through the supported
+helpers, distinguish a reproducible helper defect or missing supported
+capability from an intentional safety or permission refusal, missing user
+approval, unavailable integration, or transient service failure. Investigate
+using the installed version, sanitized error, and upstream documentation or
+source. Do not treat a deliberate control as a bug or create a pull request
+solely because an action was refused.
+
+For a genuine defect or capability gap compatible with existing controls,
+continue toward a solution: prepare the smallest upstream change in a separate
+checkout, add synthetic success and failure regression tests, run the relevant
+validation, review the diff, and follow the repository's contribution
+instructions. Preserve permission checks, confirmation gates and fail-closed
+validation. If the user has authorized repository contributions for such
+blockers (including standing authorization) and repository access is
+available, open a pull request automatically for the user's review, then give
+its link, test results and remaining installation or verification steps.
+Otherwise prepare the patch and request authorization to submit it.
+
+Use generic examples and synthetic fixtures. Never send private household
+configuration, identifiers, logs, access tokens, or other sensitive material
+to the public repository or external tools. Authorization to prepare or open
+a pull request is not authorization to merge, release, install, deploy, edit
+an installed helper, modify the live Home Assistant instance, or bypass a
+control or confirmation. Those actions require their own applicable
+authorization. If no safe fix is available or access is unavailable, state
+the precise blocker and next step. Do not retry potentially destructive
+actions on a live installation just to demonstrate a fix.
+
+For orphan registry removal, use the helper's non-mutating preview. Check
+dashboard, automation, script, scene, dynamic template, YAML integration and
+external references as applicable; a missing or unavailable state is not
+proof that an entity is unused. Obtain explicit approval for that specific
+entity before running its confirmation command using the verified registry
+ID. A returned registry ID is not user confirmation. A failed preflight
+stops removal; never substitute a direct API write or registry-file edit.
+Disabling extra reload confirmation does not disable this removal safeguard.
 
 ## Example: music didn't start
 

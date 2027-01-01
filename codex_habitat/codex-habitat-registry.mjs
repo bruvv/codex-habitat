@@ -20,6 +20,7 @@ let sequence = 0;
 const pending = new Map();
 const ws = new WebSocket('ws://supervisor/core/websocket');
 let authenticated = false;
+let coreVersion;
 let readyResolve, readyReject;
 const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
 const rejectAll = (message) => {
@@ -35,7 +36,7 @@ ws.addEventListener('message', ({data}) => {
   let message;
   try { message = JSON.parse(data); } catch { rejectAll('Invalid Home Assistant response.'); return; }
   if (message.type === 'auth_required') ws.send(JSON.stringify({type:'auth', access_token:process.env.SUPERVISOR_TOKEN}));
-  else if (message.type === 'auth_ok') { authenticated = true; readyResolve(); }
+  else if (message.type === 'auth_ok') { authenticated = true; coreVersion = message.ha_version; readyResolve(); }
   else if (message.type === 'auth_invalid') rejectAll('Home Assistant authentication rejected.');
   else if (message.type === 'result') {
     const p = pending.get(message.id);
@@ -87,10 +88,16 @@ try {
       const states = await request('get_states');
       const state = states.find(s => s.entity_id === entity);
       if (state && !(state.state === 'unavailable' && state.attributes?.restored === true)) fail('Entity has a live state.');
-      // Core versions before occupancy sensor support omit the field entirely.
-      // Each supported field is serialized for every area, even when unset.
+      // Area temperature/humidity fields arrived in Core 2025.2; occupancy
+      // arrived in 2027.1 (confirmed against 2027.1.0b0). Accept absent
+      // occupancy only on that verified legacy stable release range.
+      // Never infer a legacy schema solely from missing or malformed data.
+      const legacyVersion = typeof coreVersion === 'string' && /^(2025|2026)\.([1-9]|1[0-2])\.(0|[1-9]\d*)$/.exec(coreVersion);
+      const legacyAreaSchema = legacyVersion && (legacyVersion[1] === '2026' || Number(legacyVersion[2]) >= 2);
+      if (!Array.isArray(areas) || areas.some(a => !a || typeof a !== 'object' || Array.isArray(a) || typeof a.area_id !== 'string' || !areaId.test(a.area_id)) ||
+          new Set(areas.map(a => a.area_id)).size !== areas.length) fail('Could not verify area sensor references.');
       const areaSensorFields = ['temperature_entity_id', 'humidity_entity_id'];
-      if (areas.some(a => Object.hasOwn(a, 'occupancy_entity_id'))) areaSensorFields.push('occupancy_entity_id');
+      if (!legacyAreaSchema || areas.some(a => Object.hasOwn(a, 'occupancy_entity_id'))) areaSensorFields.push('occupancy_entity_id');
       for (const a of areas) {
         for (const field of areaSensorFields) {
           if (!Object.hasOwn(a, field) || (a[field] !== null && (typeof a[field] !== 'string' || !entityId.test(a[field])))) fail('Could not verify area sensor references.');

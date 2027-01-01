@@ -75,3 +75,13 @@ if grep -Fq 'Ask for command approval before any reload or restart.' <<< "$relax
   echo 'Reload confirmation was not disabled' >&2
   exit 1
 fi
+
+# The bundled session guide must carry the blocker escalation and explicit
+# orphan confirmation requirements regardless of the reload-confirmation mode.
+grep -Fq 'COPY AGENTS.md.template /usr/local/share/codex-habitat/AGENTS.md.template' codex_habitat/Dockerfile
+for instructions in "$default_instructions" "$relaxed_instructions"; do
+  grep -Fq 'open a pull request automatically for the' <<< "$instructions"
+  grep -Fq 'authorization to merge, release, install, deploy, edit' <<< "$instructions"
+  grep -Fq 'Obtain explicit approval for that specific' <<< "$instructions"
+  grep -Fq 'A returned registry ID is not user confirmation.' <<< "$instructions"
+done

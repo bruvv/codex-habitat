@@ -54,6 +54,7 @@ if (process.env.FIXTURE_LEGACY_AREA) delete areaFixture.occupancy_entity_id;
 if (process.env.FIXTURE_MISSING_AREA_FIELD) delete areaFixture[process.env.FIXTURE_MISSING_AREA_FIELD];
 if (process.env.FIXTURE_OCCUPANCY_REF) areaFixture.occupancy_entity_id='example.orphan';
 if (process.env.FIXTURE_INVALID_AREA_FIELD) areaFixture.temperature_entity_id=['sensor.fixture'];
+if (process.env.FIXTURE_INVALID_OCCUPANCY) areaFixture.occupancy_entity_id=JSON.parse(process.env.FIXTURE_INVALID_OCCUPANCY);
 let lookups = 0;
 let orphan = {id:registryId,modified_at:100,entity_id:'example.orphan',config_entry_id:null,config_subentry_id:null,device_id:null,disabled_by:null};
 const entryId = '01234567890123456789012345';
@@ -67,19 +68,39 @@ globalThis.fetch = async (url, options) => {
 let socket;
 globalThis.WebSocket = class {
   handlers = {};
-  constructor() { socket=this; queueMicrotask(()=>this.emit({type:'auth_required'})); }
+  constructor(url) {
+    if (url !== 'ws://supervisor/core/websocket') throw Error('Unexpected WebSocket endpoint');
+    socket=this; queueMicrotask(()=>this.emit({type:'auth_required'}));
+  }
   addEventListener(type, fn) { this.handlers[type]=fn; }
   emit(message) { this.handlers.message?.({data:JSON.stringify(message)}); }
   send(raw) {
     const msg = JSON.parse(raw);
     queueMicrotask(()=>{
-      if (msg.type === 'auth') { this.emit({type:'auth_ok'}); return; }
+      if (msg.type === 'auth') {
+        if (msg.access_token !== 'fixture-token') throw Error('Unexpected auth request');
+        const auth = {type:'auth_ok'};
+        if (!process.env.FIXTURE_NO_CORE_VERSION) auth.ha_version=process.env.FIXTURE_CORE_VERSION ?? '2027.1.0b0';
+        if (process.env.FIXTURE_NONSTRING_VERSION) auth.ha_version=2026;
+        this.emit(auth);
+        return;
+      }
       if (process.env.FIXTURE_REJECT === 'true') { this.emit({type:'result',id:msg.id,success:false,error:{code:'fixture_rejection'}}); return; }
       let result;
       switch(msg.type) {
         case 'config/area_registry/list':
           result=[areaFixture];
           if (process.env.FIXTURE_MIXED_AREA_SCHEMA) result.push({area_id:'other', temperature_entity_id:null, humidity_entity_id:null});
+          if (process.env.FIXTURE_AREA_LIST_SHAPE) {
+            switch(process.env.FIXTURE_AREA_LIST_SHAPE) {
+              case 'null': result=null; break;
+              case 'object': result={}; break;
+              case 'null-entry': result.push(null); break;
+              case 'missing-id': result.push({temperature_entity_id:null,humidity_entity_id:null,occupancy_entity_id:null}); break;
+              case 'duplicate-id': result.push({...areaFixture}); break;
+              default: throw Error('Unrecognized fixture shape');
+            }
+          }
           break;
         case 'config/area_registry/update':
           if (msg.area_id !== 'lounge') throw Error('Unexpected area');
@@ -121,6 +142,12 @@ globalThis.WebSocket = class {
   close() {}
 };
 `;
+// Exercise the real shell wrapper and node helper with the same mock transport.
+const preload = join(dir, 'ha-fixture.mjs');
+writeFileSync(preload, mock);
+function shellRegistry(args, overrides = {}) {
+  return shell(args, {NODE_OPTIONS:`--import=${pathToFileURL(preload).href}`, ...overrides});
+}
 function script(name, args, overrides = {}) {
   return spawnSync(process.execPath, ['--input-type=module', '--eval', `${mock}\nprocess.argv = ['node', 'fixture', ...${JSON.stringify(args)}]; await import(${JSON.stringify(pathToFileURL(join(root, name)).href)});`], {
     encoding:'utf8', env:{...env,...overrides}, timeout:5000,
@@ -211,15 +238,42 @@ try {
   const registry = (args, opts) => script('codex-habitat-registry.mjs', args, opts);
   check(registry(remove,{FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
   check(registry(confirm),0,/"removed": true/);
-  check(registry(remove,{FIXTURE_LEGACY_AREA:'true',FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
-  check(registry(confirm,{FIXTURE_LEGACY_AREA:'true'}),0,/"removed": true/);
-  check(registry(confirm,{FIXTURE_LEGACY_AREA:'true',FIXTURE_AREA_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
+  const legacyArea = {FIXTURE_LEGACY_AREA:'true', FIXTURE_CORE_VERSION:'2026.12.4'};
+  check(registry(remove,{...legacyArea,FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
+  check(registry(confirm,legacyArea),0,/"removed": true/);
+  check(shellRegistry(remove,{...legacyArea,FIXTURE_NO_REMOVE:'true'}),0,/"registry_id": "1234567890abcdef1234567890abcdef"/);
+  check(shellRegistry(confirm,legacyArea),0,/"verified": true/);
+  check(shellRegistry(['area-sensor','lounge','temperature','sensor.fixture'],legacyArea),0,/"verified": true/);
+  check(shellRegistry(confirm,{...legacyArea,...review,FIXTURE_NO_REMOVE:'true'}),77);
+  check(registry(confirm,{...legacyArea,FIXTURE_AREA_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
+  check(registry(confirm,{...legacyArea,FIXTURE_OCCUPANCY_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
+  check(registry(confirm,{...legacyArea,FIXTURE_RELATED:'automation',FIXTURE_NO_REMOVE:'true'}),1,/related items/);
+  check(registry(confirm,{...legacyArea,FIXTURE_UNKNOWN_REFS:'true',FIXTURE_NO_REMOVE:'true'}),1,/unknown_command/);
+  for (const version of ['2025.2.0','2025.12.0','2026.12.3']) {
+    check(registry(remove,{...legacyArea,FIXTURE_CORE_VERSION:version,FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
+  }
+  for (const version of ['','not-a-version','2025.1.0','2026.13.4','2026.12.04','2026.12.4b0','2026.12.4.dev0','2027.1.0b0','2027.1.0','2028.1.0']) {
+    check(registry(confirm,{...legacyArea,FIXTURE_CORE_VERSION:version,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  }
+  for (const invalidVersion of ['FIXTURE_NO_CORE_VERSION','FIXTURE_NONSTRING_VERSION']) {
+    check(registry(confirm,{...legacyArea,[invalidVersion]:'true',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  }
+  for (const invalidOccupancy of ['42','""','"not-an-entity"','[]','{}']) {
+    check(registry(confirm,{...legacyArea,FIXTURE_INVALID_OCCUPANCY:invalidOccupancy,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  }
+  for (const shape of ['null','object','null-entry','missing-id','duplicate-id']) {
+    check(registry(confirm,{...legacyArea,FIXTURE_AREA_LIST_SHAPE:shape,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  }
   check(registry(confirm,{FIXTURE_OCCUPANCY_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
   for (const field of ['humidity_entity_id','temperature_entity_id']) {
     check(registry(confirm,{FIXTURE_MISSING_AREA_FIELD:field,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+    check(registry(confirm,{...legacyArea,FIXTURE_MISSING_AREA_FIELD:field,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
   }
   check(registry(confirm,{FIXTURE_MIXED_AREA_SCHEMA:'true',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  check(registry(confirm,{FIXTURE_MIXED_AREA_SCHEMA:'true',FIXTURE_CORE_VERSION:'2026.12.4',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
   check(registry(confirm,{FIXTURE_INVALID_AREA_FIELD:'true',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  check(registry(confirm,{FIXTURE_MISSING_AREA_FIELD:'occupancy_entity_id',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  check(registry(confirm,{FIXTURE_CORE_VERSION:'2027.1.0b0'}),0,/"removed": true/);
   check(registry([...remove,'--confirm','00000000000000000000000000000000']),1,/identity/);
   check(registry([...remove,'--confirm','invalid']),1,/arguments/);
   check(registry(confirm,review),1,/disabled/);
