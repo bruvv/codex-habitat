@@ -106,9 +106,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends lrzsz
           cd .github/terminal-browser
           npm ci --ignore-scripts --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium firefox
           PATH="$fixture:$PATH" TTYD_BIN="$fixture/ttyd" HABITAT_CLIENT_HTML="$fixture/modern.html" \
-            ENGINES=chromium node test-transfer.cjs
+            ENGINES=chromium,firefox node test-transfer.cjs
 
       - name: Verify runtime dependencies
         env:
