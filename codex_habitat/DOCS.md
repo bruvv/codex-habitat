@@ -30,7 +30,6 @@ away and back does not.
 | **Terminal font size** | 14 | Text size, from 10 to 24. |
 | **Terminal scrollback** | 5,000 | History lines retained in the browser and tmux, from 1,000 to 50,000. |
 | **Terminal theme** | Dark | Dark or light terminal colors. |
-| **Terminal renderer** | WebGL | Native ttyd renderer. Canvas or DOM can help diagnose browser-specific rendering problems; keep WebGL unless another backend performs better on your device. |
 | **Session persistence** | On | Keeps the live Codex session running when you leave the sidebar. |
 | **Preserve terminal history** | On | Uses an inline transcript instead of a full-screen terminal view. Recommended for scrolling long reviews. |
 | **Patch compatibility mode** | On | Uses the add-on container boundary instead of nested Bubblewrap so normal patches work on Home Assistant OS. Does not change command approvals. |
@@ -290,9 +289,9 @@ scrolling, or the gold history rail. Increase **Terminal scrollback** only if
 
 The custom history rail batches scroll updates to the next animation frame,
 only reads its geometry on resize, and does not poll while idle. If Safari
-still stutters, compare WebGL and Canvas in the add-on's **Terminal renderer**
-setting at the same font size and scrollback. Keep the fastest renderer on
-your device. Render performance and model/network latency are separate.
+still stutters, try a lower scrollback. The terminal uses xterm.js 6 with
+WebGL acceleration and automatically falls back to DOM rendering. Browser
+render performance and model/network latency are separate.
 
 **Ctrl+C interrupts Codex; it is not copy.** tmux owns normal mouse selection,
 so use a modifier for browser selection:
@@ -321,7 +320,8 @@ not the Codex prompt:
 
 Turn transfer off again if it interferes with pasting. For many files, upload
 a ZIP archive. If the picker never appears, try opening Home Assistant over
-HTTPS, for example through Nabu Casa.
+HTTPS, for example through Nabu Casa. The trzsz browser file/directory picker
+needs a browser that implements the File System Access API.
 
 ## Troubleshooting
 

@@ -58,3 +58,11 @@ export PERSIST=false
 load_command
 test "${COMMAND}" = 'exec /usr/local/bin/codex-habitat-session default inline'
 printf '%s\n' 'PASS: non-persistent sessions still launch directly.'
+
+# Removed options are ignored by Supervisor rather than validated as stale enums.
+if grep -Eq '^  terminal_(client|renderer):' codex_habitat/config.yaml ||
+   grep -Eq "bashio::config 'terminal_(client|renderer)'" "$run_file"; then
+  echo 'Obsolete browser setting still present.' >&2
+  exit 1
+fi
+printf '%s\n' 'PASS: no obsolete terminal-client or renderer configuration is consumed.'

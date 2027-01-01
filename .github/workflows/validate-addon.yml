@@ -88,12 +88,41 @@ jobs:
               bash .github/scripts/test-publish-release.sh
             '
 
+      - name: Browser reconnect and transfer regression (synthetic Linux fixture)
+        if: matrix.arch == 'amd64'
+        run: |
+          run_id="${{ github.event.pull_request.number || github.run_id }}"
+          image="codex-habitat:pr-${run_id}-${{ matrix.arch }}"
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          # Alpine has no lrzsz package. Use the runner's signed Ubuntu package
+          # and its own loader/libs only inside this disposable test fixture.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends lrzsz
+          mkdir -p "$fixture/bin" "$fixture/lib" "$fixture/host"
+          for command in rz sz; do
+            source="$(command -v "$command")"
+            cp -L "$source" "$fixture/host/$command"
+            while read -r library; do cp -L "$library" "$fixture/lib/"; done < <(
+              ldd "$source" | awk '$2=="=>" && $3~/^\//{print $3} $1~/^\//{print $1}'
+            )
+            printf '#!/bin/sh\nexec /fixture-zmodem/lib/ld-linux-x86-64.so.2 --library-path /fixture-zmodem/lib /fixture-zmodem/host/%s "$@"\n' "$command" > "$fixture/bin/$command"
+            chmod +x "$fixture/bin/$command"
+          done
+          test -x "$fixture/lib/ld-linux-x86-64.so.2"
+          cd .github/terminal-browser
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium firefox webkit
+          HABITAT_TEST_IMAGE="$image" HABITAT_ZMODEM_FIXTURE="$fixture" ENGINES=chromium,firefox,webkit node test-transfer.cjs
+
       - name: Verify runtime dependencies
         env:
           EXPECTED_CODEX_VERSION: ${{ steps.build_config.outputs.codex_version }}
         run: |
           image="codex-habitat:pr-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.arch }}"
           docker run --rm --env EXPECTED_CODEX_VERSION --entrypoint /bin/sh "$image" -ec '
+            command -v ttyd
+            ttyd --version
             command -v codex
             test -x /usr/local/bin/codex
             test "$(codex --version)" = "codex-cli ${EXPECTED_CODEX_VERSION}"
@@ -119,6 +148,8 @@ jobs:
           image="codex-habitat:pr-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.arch }}"
           test "$(docker image inspect "$image" --format '{{.Config.WorkingDir}}')" = "/homeassistant"
           test "$(docker image inspect "$image" --format '{{json .Config.Cmd}}')" = '["/run.sh"]'
+          docker image inspect "$image" --format 'Image bytes: {{.Size}}'
+          docker run --rm --network none --entrypoint sh "$image" -ec 'wc -c /usr/local/bin/ttyd; ldd /usr/local/bin/ttyd'
           docker image inspect "$image" --format '{{json .Config.Healthcheck.Test}}' |
             grep -F 'http://127.0.0.1:7681/'
 
@@ -188,7 +219,8 @@ jobs:
               exit 1
             fi
             grep -E '^  reasoning_effort: list\(' codex_habitat/config.yaml | grep -E "[(|]${effort}[|)]"
-            printf '{"model":"%s","reasoning_effort":"%s","terminal_font_size":14,"terminal_scrollback":5000,"terminal_theme":"dark","session_persistence":true,"preserve_terminal_history":true,"patch_compatibility_mode":true,"skip_command_approvals":false,"file_transfer":false,"memories":false,"home_assistant_control":false,"allow_home_assistant_restart":false}\n' "$model" "$effort" > "$options_file"
+            # Old saved client/renderer fields (including Canvas) cannot block startup.
+            printf '{"model":"%s","reasoning_effort":"%s","terminal_client":"legacy","terminal_renderer":"canvas","terminal_font_size":14,"terminal_scrollback":5000,"terminal_theme":"dark","session_persistence":true,"preserve_terminal_history":true,"patch_compatibility_mode":true,"skip_command_approvals":false,"file_transfer":false,"memories":false,"home_assistant_control":false,"allow_home_assistant_restart":false}\n' "$model" "$effort" > "$options_file"
             docker run --detach --name codex-habitat-runtime-smoke \
               --network codex-habitat-smoke "$image"
 
@@ -218,8 +250,9 @@ jobs:
               exit 1
             fi
             printf '%s\n' "$logs" | grep -F 'Terminal history mode: inline.'
-            printf '%s\n' "$logs" | grep -F 'Terminal renderer: webgl.'
-            printf '%s\n' "$logs" | grep -F 'Enabled terminal history rail.'
+            printf '%s\n' "$logs" | grep -F 'Terminal client: xterm.js 6.0.0 (WebGL with DOM fallback).'
+            docker exec codex-habitat-runtime-smoke curl --fail --silent http://127.0.0.1:7681/ |
+              grep -F 'name="codex-habitat-xterm" content="6.0.0"' >/dev/null
             docker exec codex-habitat-runtime-smoke curl --fail --silent http://127.0.0.1:7681/ |
               grep -F 'codex-habitat-history-rail-script' >/dev/null
             printf '%s\n' "$logs" | grep -F 'Home Assistant control actions: false; Core restart: false.'

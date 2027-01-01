@@ -3,6 +3,15 @@
 # one). The base image is Home Assistant's multi-arch manifest, so this one
 # FROM serves both amd64 and aarch64.
 ARG BUILD_FROM=ghcr.io/home-assistant/base:3.23@sha256:b9916671d3df931e47f2f90a219520e091b364c3a05a6d54dc5c9e1545bccf0b
+# Rebuild the checksum-pinned ttyd source with the single xterm.js 6 page.
+FROM ${BUILD_FROM} AS terminal-builder
+ARG TTYD_VERSION="1.7.7"
+RUN apk add --no-cache ca-certificates curl npm patch build-base cmake \
+    libwebsockets-dev libuv-dev json-c-dev zlib-dev openssl-dev
+COPY terminal-client /build/terminal-client
+COPY terminal-history-rail.js /build/terminal-client/terminal-history-rail.js
+RUN sh /build/terminal-client/build.sh /tmp/ttyd "${TTYD_VERSION}"
+
 FROM ${BUILD_FROM}
 
 # Supervisor passes BUILD_ARCH. BuildKit sets TARGETARCH, which lets a plain
@@ -10,12 +19,9 @@ FROM ${BUILD_FROM}
 ARG BUILD_ARCH
 ARG TARGETARCH
 # Pinned versions. The Codex auto-update workflow bumps CODEX_VERSION.
-ARG TTYD_VERSION="1.7.7"
 ARG TRZSZ_VERSION="1.2.0"
 ARG CODEX_VERSION="0.180.0"
 # SHA-256 from the official release asset metadata / upstream SHA256SUMS.
-ARG TTYD_X86_SHA="8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55"
-ARG TTYD_ARM_SHA="b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165"
 ARG TRZSZ_X86_SHA="70e3e0847177d4c7b681a8ec19fa00092e422a6c628ef9d8a5db6dfbf4612add"
 ARG TRZSZ_ARM_SHA="9a73c237b6b12af267e878591ff22a01c97ca9d1cd8125f9ff4ffd6df4fea97c"
 ARG CODEX_X86_SHA="5e71d014a798f154f0bf569f7b3b580b6506ddc3981fadbe8c7947c9bb8ea008"
@@ -38,8 +44,8 @@ ENV LANG=C.UTF-8 \
 # TARGETARCH spells Arm as arm64. Each upstream spells the CPU architecture
 # differently in its release assets, so it is mapped per project.
 RUN case "${BUILD_ARCH:-${TARGETARCH}}" in \
-      amd64) TTYD_ARCH=x86_64; TRZSZ_ARCH=x86_64; CODEX_TARGET=x86_64-unknown-linux-musl; TTYD_SHA=$TTYD_X86_SHA; TRZSZ_SHA=$TRZSZ_X86_SHA; CODEX_SHA=$CODEX_X86_SHA; CODEX_HOST_SHA=$CODEX_HOST_X86_SHA ;; \
-      aarch64|arm64) TTYD_ARCH=aarch64; TRZSZ_ARCH=aarch64; CODEX_TARGET=aarch64-unknown-linux-musl; TTYD_SHA=$TTYD_ARM_SHA; TRZSZ_SHA=$TRZSZ_ARM_SHA; CODEX_SHA=$CODEX_ARM_SHA; CODEX_HOST_SHA=$CODEX_HOST_ARM_SHA ;; \
+      amd64) TRZSZ_ARCH=x86_64; CODEX_TARGET=x86_64-unknown-linux-musl; TRZSZ_SHA=$TRZSZ_X86_SHA; CODEX_SHA=$CODEX_X86_SHA; CODEX_HOST_SHA=$CODEX_HOST_X86_SHA ;; \
+      aarch64|arm64) TRZSZ_ARCH=aarch64; CODEX_TARGET=aarch64-unknown-linux-musl; TRZSZ_SHA=$TRZSZ_ARM_SHA; CODEX_SHA=$CODEX_ARM_SHA; CODEX_HOST_SHA=$CODEX_HOST_ARM_SHA ;; \
       *) echo "Unsupported architecture: BUILD_ARCH='${BUILD_ARCH}' TARGETARCH='${TARGETARCH}'" >&2; exit 1 ;; \
     esac \
   && apk add --no-cache \
@@ -51,14 +57,16 @@ RUN case "${BUILD_ARCH:-${TARGETARCH}}" in \
       grep \
       gzip \
       jq \
+      json-c \
+      libuv \
+      libwebsockets \
+      libwebsockets-evlib_uv \
       nodejs \
       ripgrep \
       tar \
       tmux \
+      zlib \
   && update-ca-certificates \
-  && curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.${TTYD_ARCH}" -o /usr/local/bin/ttyd \
-  && echo "${TTYD_SHA}  /usr/local/bin/ttyd" | sha256sum -c - \
-  && chmod 0755 /usr/local/bin/ttyd \
   && curl -fsSL "https://github.com/trzsz/trzsz-go/releases/download/v${TRZSZ_VERSION}/trzsz_${TRZSZ_VERSION}_linux_${TRZSZ_ARCH}.tar.gz" -o /tmp/trzsz.tar.gz \
   && echo "${TRZSZ_SHA}  /tmp/trzsz.tar.gz" | sha256sum -c - \
   && mkdir -p /tmp/trzsz \
@@ -92,7 +100,7 @@ COPY run.sh /run.sh
 COPY migrate-memory.sh /usr/local/bin/codex-habitat-migrate-memory
 COPY session.sh /usr/local/bin/codex-habitat-session
 COPY AGENTS.md.template /usr/local/share/codex-habitat/AGENTS.md.template
-COPY prepare-terminal-client.mjs terminal-history-rail.js /usr/local/share/codex-habitat/
+COPY --from=terminal-builder /tmp/ttyd /usr/local/bin/ttyd
 COPY codex-habitat-ha /usr/local/bin/codex-habitat-ha
 COPY codex-habitat-bluetooth.mjs codex-habitat-registry.mjs codex-habitat-dashboard.mjs codex-habitat-diagnostics.mjs /usr/local/bin/
 COPY codex-habitat-mcp.mjs /usr/local/bin/
