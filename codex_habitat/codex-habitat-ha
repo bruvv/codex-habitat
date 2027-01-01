@@ -30,8 +30,8 @@ Commands:
   area-sensors <area_id>         Read the area temperature and humidity sensor assignments.
   area-sensor <area_id> <temperature|humidity> <entity_id|->
                                  Set or clear one area sensor and verify.
-  entity-remove-orphan <entity_id>
-                                 Remove a detached, inactive entity and verify.
+  entity-remove-orphan <entity_id> [--confirm <registry_id>]
+                                 Preview; confirm the same entry to remove it and verify.
   dashboard-get <default|url_path> <new.json>
                                  Read dashboard config into a new working file.
   dashboard-save <default|url_path> <new.json> <baseline.json>
@@ -161,7 +161,8 @@ case "${1:-}" in
     esac
     case "$1" in
       areas|media-devices) expected=1 ;;
-      device-info|area-sensors|entity-remove-orphan) expected=2 ;;
+      device-info|area-sensors) expected=2 ;;
+      entity-remove-orphan) if [ "$#" -eq 4 ]; then expected=4; else expected=2; fi ;;
       device-area) expected=3 ;;
       area-sensor) expected=4 ;;
     esac

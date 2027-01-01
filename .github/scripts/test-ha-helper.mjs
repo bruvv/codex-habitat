@@ -48,8 +48,10 @@ esac
 `, {mode:0o755});
 const mock = `
 let saved = 'auto';
-const areaFixture = {area_id:'lounge',name:'Lounge',temperature_entity_id:null,humidity_entity_id:'sensor.retired'};
-let orphan = {entity_id:'example.orphan',config_entry_id:null,device_id:null,disabled_by:null};
+const registryId = '1234567890abcdef1234567890abcdef';
+const areaFixture = {area_id:'lounge',name:'Lounge',temperature_entity_id:null,humidity_entity_id:process.env.FIXTURE_AREA_REF ? 'example.orphan' : 'sensor.retired',occupancy_entity_id:null};
+let lookups = 0;
+let orphan = {id:registryId,modified_at:100,entity_id:'example.orphan',config_entry_id:null,config_subentry_id:null,device_id:null,disabled_by:null};
 const entryId = '01234567890123456789012345';
 globalThis.fetch = async (url, options) => {
   if (!String(url).startsWith('http://supervisor/core/api/config/config_entries/options/flow')) throw Error('Unexpected URL');
@@ -74,15 +76,30 @@ globalThis.WebSocket = class {
         case 'config/area_registry/list': result=[areaFixture]; break;
         case 'config/area_registry/update':
           if (msg.area_id !== 'lounge') throw Error('Unexpected area');
-          for (const field of ['temperature_entity_id','humidity_entity_id']) if (field in msg) areaFixture[field]=msg[field];
+          for (const field of ['temperature_entity_id','humidity_entity_id']) if (field in msg && !process.env.FIXTURE_IGNORED) areaFixture[field]=msg[field];
           result={}; break;
-        case 'get_states': result=[{entity_id:'sensor.fixture',state:'20',attributes:{device_class:'temperature'}}, ...(process.env.FIXTURE_LIVE ? [{entity_id:'example.orphan',state:'on'}] : [])]; break;
+        case 'get_states': result=[{entity_id:'sensor.fixture',state:process.env.FIXTURE_SENSOR_STATE || '20',attributes:{device_class:'temperature'}}, ...(process.env.FIXTURE_LIVE ? [{entity_id:'example.orphan',state:'on'}] : [])]; break;
         case 'config/entity_registry/get':
           if (msg.entity_id !== 'example.orphan') throw Error('Unexpected entity');
-          result={...orphan, config_entry_id:process.env.FIXTURE_OWNER ? 'fixture-owner' : null}; break;
+          if (orphan === null) {
+            this.emit({type:'result',id:msg.id,success:false,error:{code:process.env.FIXTURE_READBACK_ERROR || 'not_found'}}); return;
+          }
+          lookups++;
+          result={...orphan, modified_at:process.env.FIXTURE_CHANGED && lookups > 1 ? 101 : 100, config_entry_id:process.env.FIXTURE_OWNER ? 'fixture-owner' : null};
+          if (process.env.FIXTURE_OWNER_FIELD) result[process.env.FIXTURE_OWNER_FIELD]='fixture';
+          break;
+        case 'search/related':
+          if (msg.item_type !== 'entity' || msg.item_id !== 'example.orphan') throw Error('Unexpected reference lookup');
+          if (process.env.FIXTURE_UNKNOWN_REFS) {
+            this.emit({type:'result',id:msg.id,success:false,error:{code:'unknown_command'}}); return;
+          }
+          result=process.env.FIXTURE_RELATED ? {[process.env.FIXTURE_RELATED]:['fixture']} : {};
+          break;
         case 'config/entity_registry/remove':
           if (msg.entity_id !== 'example.orphan') throw Error('Unexpected entity');
-          orphan=null; result={}; break;
+          if (process.env.FIXTURE_NO_REMOVE) throw Error('Unexpected remove call during preview');
+          if (!process.env.FIXTURE_IGNORED) orphan=null;
+          result={}; break;
         case 'config/entity_registry/list': result=[{entity_id:'media_player.fixture',device_id:'device',area_id:process.env.FIXTURE_CONFLICT ? 'other' : null}, ...(orphan ? [orphan] : [])]; break;
         case 'config/device_registry/list': result=[{id:'device',name:'Fixture',area_id:saved}]; break;
         case 'config/device_registry/update': saved=msg.area_id; result={}; break;
@@ -182,9 +199,29 @@ try {
   check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','humidity','-']),0,/"humidity_entity_id": null/);
   check(script('codex-habitat-registry.mjs', ['area-sensor','lounge','humidity','sensor.fixture']),1,/wrong device class/);
   check(script('codex-habitat-registry.mjs', ['area-sensor','missing','humidity','-']),1,/does not exist/);
-  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan']),0,/"removed": true/);
-  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan'],{FIXTURE_OWNER:'true'}),1,/configured owner/);
-  check(script('codex-habitat-registry.mjs', ['entity-remove-orphan','example.orphan'],{FIXTURE_LIVE:'true'}),1,/live state/);
+  const remove = ['entity-remove-orphan','example.orphan'];
+  const confirm = [...remove, '--confirm','1234567890abcdef1234567890abcdef'];
+  const registry = (args, opts) => script('codex-habitat-registry.mjs', args, opts);
+  check(registry(remove,{FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
+  check(registry(confirm),0,/"removed": true/);
+  check(registry([...remove,'--confirm','00000000000000000000000000000000']),1,/identity/);
+  check(registry([...remove,'--confirm','invalid']),1,/arguments/);
+  check(registry(confirm,review),1,/disabled/);
+  check(shell(confirm,review),77);
+  check(registry(confirm,{SUPERVISOR_TOKEN:''}),1,/unavailable/);
+  check(registry(confirm,{FIXTURE_CHANGED:'true'}),1,/changed during preflight/);
+  check(registry(confirm,{FIXTURE_IGNORED:'yes'}),1,/verification failed/);
+  check(registry(confirm,{FIXTURE_READBACK_ERROR:'unauthorized'}),1,/unauthorized/);
+  check(registry(confirm,{FIXTURE_OWNER:'true'}),1,/configured owner/);
+  for (const field of ['device_id','disabled_by','config_subentry_id']) check(registry(confirm,{FIXTURE_OWNER_FIELD:field}),1,/configured owner/);
+  check(registry(confirm,{FIXTURE_LIVE:'true'}),1,/live state/);
+  check(registry(confirm,{FIXTURE_AREA_REF:'true'}),1,/referenced by an area/);
+  for (const kind of ['automation','script','scene','group','person','area','label']) {
+    check(registry(confirm,{FIXTURE_RELATED:kind}),1,/related items/);
+  }
+  check(registry(confirm,{FIXTURE_UNKNOWN_REFS:'true'}),1,/unknown_command/);
+  check(registry(['area-sensor','lounge','temperature','sensor.fixture'],{FIXTURE_SENSOR_STATE:'unavailable'}),1,/unavailable/);
+  check(registry(['area-sensor','lounge','temperature','sensor.fixture'],{FIXTURE_IGNORED:'yes'}),1,/verification failed/);
   const id = '01234567890123456789012345';
   check(script('codex-habitat-bluetooth.mjs', ['bluetooth-info',id]), 0, /"saved_mode": "auto"/);
   check(script('codex-habitat-bluetooth.mjs', ['bluetooth-mode',id,'passive']), 0, /"saved_mode": "passive"/);

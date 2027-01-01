@@ -7,7 +7,8 @@ if (!writable.includes(action) && !readable.includes(action)) fail('Unsupported 
 if (process.env.CODEX_HABITAT_HOME_ASSISTANT_CONTROL !== 'true' && (writable.includes(action) || process.env.CODEX_HABITAT_READ_ACCESS !== 'true')) fail('Home Assistant control actions are disabled or read access is not enabled.');
 if (!process.env.SUPERVISOR_TOKEN) fail('Home Assistant API access is unavailable.');
 const expected = {'areas': 0, 'media-devices': 0, 'device-info': 1, 'device-area': 2, 'area-sensors': 1, 'area-sensor': 3, 'entity-remove-orphan': 1};
-if (process.argv.length - 3 !== expected[action]) fail('Unexpected registry arguments.');
+const confirmRemoval = action === 'entity-remove-orphan' && area === '--confirm' && /^[a-f0-9]{32}$/.test(extra[0] || '');
+if (process.argv.length - 3 !== (confirmRemoval ? 3 : expected[action])) fail('Unexpected registry arguments.');
 const areaId = /^[a-z0-9_-]+$/;
 const entityId = /^[a-z0-9_]+\.[a-z0-9_]+$/;
 if (['device-info', 'device-area'].includes(action) && !/^(media_player|remote)\.[a-z0-9_]+$/.test(entity || '')) fail('Specify a media_player or remote entity.');
@@ -41,7 +42,7 @@ ws.addEventListener('message', ({data}) => {
     if (!p) return;
     pending.delete(message.id);
     if (message.success) p.resolve(message.result);
-    else p.reject(new Error(`Home Assistant rejected registry request (${message.error?.code || 'unknown'}).`));
+    else p.reject(Object.assign(new Error(`Home Assistant rejected registry request (${message.error?.code || 'unknown'}).`), {code:message.error?.code}));
   }
 });
 function request(type, fields = {}) {
@@ -59,13 +60,14 @@ try {
   else if (['area-sensors', 'area-sensor'].includes(action)) {
     const current = areas.find(a => a.area_id === entity);
     if (!current) fail('Area ID does not exist.');
+    if (!Object.hasOwn(current, 'temperature_entity_id') || !Object.hasOwn(current, 'humidity_entity_id')) fail('Area sensor assignments are unavailable.');
     const field = area + '_entity_id';
     if (action === 'area-sensor') {
       const target = extra[0] === '-' ? null : extra[0];
       if (target !== null) {
         const states = await request('get_states');
         const sensorState = states.find(state => state.entity_id === target);
-        if (!sensorState || sensorState.attributes?.device_class !== area || ['unknown', 'unavailable'].includes(sensorState.state)) fail('Sensor is unavailable or has the wrong device class.');
+        if (!sensorState || sensorState.attributes?.device_class !== area || typeof sensorState.state !== 'string' || !sensorState.state.trim() || ['unknown', 'unavailable'].includes(sensorState.state)) fail('Sensor is unavailable or has the wrong device class.');
       }
       if (current[field] !== target) await request('config/area_registry/update', {area_id:entity, [field]:target});
       const updated = (await request('config/area_registry/list')).find(a => a.area_id === entity);
@@ -80,14 +82,37 @@ try {
       const entry = entities.find(e => e.entity_id === entity);
       if (!entry) fail('Entity ID is not registered.');
       const details = await request('config/entity_registry/get', {entity_id:entity});
-      if (details.config_entry_id !== null || details.device_id !== null || details.disabled_by !== null) fail('Entity has a configured owner, device, or disabled status.');
+      if (details.entity_id !== entity || typeof details.id !== 'string' || !/^[a-f0-9]{32}$/.test(details.id) || details.id !== entry.id || (confirmRemoval && extra[0] !== details.id)) fail('Registry identity changed or could not be verified.');
+      if (details.config_entry_id !== null || details.config_subentry_id !== null || details.device_id !== null || details.disabled_by !== null) fail('Entity has a configured owner, device, or disabled status.');
       const states = await request('get_states');
       const state = states.find(s => s.entity_id === entity);
       if (state && !(state.state === 'unavailable' && state.attributes?.restored === true)) fail('Entity has a live state.');
-      if (areas.some(a => [a.temperature_entity_id, a.humidity_entity_id, a.occupancy_entity_id].includes(entity))) fail('Entity is referenced by an area.');
-      await request('config/entity_registry/remove', {entity_id:entity});
-      if ((await request('config/entity_registry/list')).some(e => e.entity_id === entity)) fail('Entity removal verification failed.');
-      console.log(JSON.stringify({entity_id:entity, removed:true, verified:true}, null, 2));
+      for (const a of areas) {
+        for (const field of ['temperature_entity_id', 'humidity_entity_id', 'occupancy_entity_id']) {
+          if (!Object.hasOwn(a, field)) fail('Could not verify area sensor references.');
+          if (a[field] === entity) fail('Entity is referenced by an area.');
+        }
+      }
+      // HA indexes static references (including automations, scripts, scenes, groups,
+      // and people), not every dashboard, external client or dynamic template.
+      const related = await request('search/related', {item_type:'entity', item_id:entity});
+      if (!related || typeof related !== 'object' || Array.isArray(related)) fail('Could not verify related items.');
+      if (Object.keys(related).length !== 0) fail('Entity has related items; no removal performed.');
+      if (!confirmRemoval) {
+        console.log(JSON.stringify({entity_id:entity, registry_id:details.id, removed:false, requires_confirmation:true}, null, 2));
+      } else {
+        const latest = await request('config/entity_registry/get', {entity_id:entity});
+        if (!Number.isFinite(details.modified_at) || latest.entity_id !== entity || latest.id !== details.id || latest.modified_at !== details.modified_at) fail('Registry entry changed during preflight; repeat the preview.');
+        await request('config/entity_registry/remove', {entity_id:entity});
+        // Only a targeted not_found proves absence. Connectivity or permission failures do not.
+        try {
+          await request('config/entity_registry/get', {entity_id:entity});
+          fail('Entity removal verification failed.');
+        } catch (error) {
+          if (error.code !== 'not_found') throw error;
+        }
+        console.log(JSON.stringify({entity_id:entity, removed:true, verified:true}, null, 2));
+      }
     } else if (action === 'media-devices') {
       const devices = await request('config/device_registry/list');
       console.log(JSON.stringify(entities.filter(e => /^(media_player|remote)\./.test(e.entity_id)).map(e => {const d=devices.find(d=>d.id===e.device_id);return {entity_id:e.entity_id,device_name:d?.name_by_user || d?.name,area_id:e.area_id || d?.area_id};}), null, 2));

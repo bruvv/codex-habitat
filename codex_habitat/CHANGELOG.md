@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.12.0
+
+- Inspect, assign and clear an area's temperature and humidity sensors with permission checks and registry readback.
+- Preview a detached entity before removing it. The helper checks ownership, live state and known references, then requires the exact registry ID to confirm removal. Dashboards, dynamic templates and external references still need manual review.
+
 ## 1.11.1
 
 - Support `codex-habitat-ha reload mqtt` and `reload shell-command` using the respective native Home Assistant services, with existing control permissions and configuration validation.
