@@ -58,3 +58,16 @@ export PERSIST=false
 load_command
 test "${COMMAND}" = 'exec /usr/local/bin/codex-habitat-session default inline'
 printf '%s\n' 'PASS: non-persistent sessions still launch directly.'
+
+# Verify the actual startup selection stanza without starting the add-on.
+for row in 'legacy webgl legacy' 'modern webgl modern' 'modern dom modern' 'modern canvas legacy' 'unrecognized webgl legacy'; do
+  read -r configured renderer expected <<< "$row"
+  bashio::config() { printf '%s' "$configured"; }
+  # The sourced startup stanza consumes this value.
+  # shellcheck disable=SC2034
+  TERMINAL_RENDERER="$renderer"
+  # shellcheck disable=SC1090,SC2016
+  source <(sed -n '/^TERMINAL_CLIENT="/,/^if \[ "${TERMINAL_RENDERER}" = canvas \]/p' "$run_file")
+  test "$TERMINAL_CLIENT" = "$expected"
+done
+printf '%s\n' 'PASS: modern is opt-in; explicit Canvas, invalid values and default use the legacy client.'

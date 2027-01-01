@@ -37,6 +37,14 @@ case "${TERMINAL_RENDERER}" in
   *) TERMINAL_RENDERER=webgl ;;
 esac
 
+TERMINAL_CLIENT="$(bashio::config 'terminal_client' 'legacy')"
+case "${TERMINAL_CLIENT}" in
+  modern|legacy) ;;
+  *) TERMINAL_CLIENT=legacy ;;
+esac
+# Canvas was removed by xterm.js 6. Keep the official ttyd 5.x client for it.
+if [ "${TERMINAL_RENDERER}" = canvas ]; then TERMINAL_CLIENT=legacy; fi
+
 PERSIST="$(bashio::config 'session_persistence')"
 PRESERVE_HISTORY="$(bashio::config 'preserve_terminal_history')"
 PATCH_COMPATIBILITY_MODE="$(bashio::config 'patch_compatibility_mode')"
@@ -192,20 +200,34 @@ else
   bashio::log.info "Codex memories: false (default; Codex keeps any setting made with /memories)."
 fi
 
-# Extract the exact client bundled in the pinned ttyd executable. If the
-# embedded layout changes, fall back to ttyd's own page instead of serving a
-# partially modified client.
-GZIP_OFFSET="$(LC_ALL=C grep -abo $'\x1f\x8b\x08' /usr/local/bin/ttyd | head -n 1 | LC_ALL=C cut -d: -f1 || true)"
-if [ -n "${GZIP_OFFSET}" ]; then
-  tail -c "+$((GZIP_OFFSET + 1))" /usr/local/bin/ttyd | gzip -dc 2>/dev/null > "${TERMINAL_INDEX}" || true
-  if node /usr/local/share/codex-habitat/prepare-terminal-client.mjs "${TERMINAL_INDEX}" "${SCROLLBACK}"; then
-    TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
-    bashio::log.info "Enabled terminal history rail."
-  else
-    bashio::log.warning "Could not prepare the terminal history rail; using ttyd's standard page."
-  fi
+# Choose the prebuilt xterm.js 6 browser frontend or the exact client in ttyd.
+# Client preparation never changes the PTY server or the Ingress configuration.
+prepare_terminal_client() {
+  node /usr/local/share/codex-habitat/prepare-terminal-client.mjs "${TERMINAL_INDEX}" "${SCROLLBACK}"
+}
+if [ "${TERMINAL_CLIENT}" = modern ] &&
+   cp /usr/local/share/codex-habitat/ttyd-xterm6.html "${TERMINAL_INDEX}" &&
+   prepare_terminal_client; then
+  TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
+  bashio::log.info "Terminal client: xterm.js 6.0.0."
+  bashio::log.info "Enabled terminal history rail."
 else
-  bashio::log.warning "Could not locate ttyd's browser client; using ttyd's standard page."
+  if [ "${TERMINAL_CLIENT}" = modern ]; then
+    bashio::log.warning "Modern client unavailable; using the official ttyd client."
+  fi
+  bashio::log.info "Terminal client: legacy ttyd."
+  GZIP_OFFSET="$(LC_ALL=C grep -abo $'\x1f\x8b\x08' /usr/local/bin/ttyd | head -n 1 | LC_ALL=C cut -d: -f1 || true)"
+  if [ -n "${GZIP_OFFSET}" ]; then
+    tail -c "+$((GZIP_OFFSET + 1))" /usr/local/bin/ttyd | gzip -dc 2>/dev/null > "${TERMINAL_INDEX}" || true
+    if prepare_terminal_client; then
+      TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
+      bashio::log.info "Enabled terminal history rail."
+    else
+      bashio::log.warning "Could not prepare the terminal history rail; using ttyd's standard page."
+    fi
+  else
+    bashio::log.warning "Could not locate ttyd's browser client; using ttyd's standard page."
+  fi
 fi
 
 # enableZmodem/enableTrzsz turn on ttyd's browser-side file transfer so the

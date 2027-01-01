@@ -1,3 +1,5 @@
+// Do not launch unattended AppKit processes or touch the user's desktop.
+if(process.platform!=='linux') throw Error('Run terminal browser benchmarks on isolated Linux only.');
 const {readFileSync,writeFileSync,mkdtempSync,rmSync}=require('node:fs');
 const {tmpdir}=require('node:os');
 const assert=require('node:assert/strict');
@@ -167,7 +169,7 @@ async function measure(browser,engine,renderer,variant,repeat){
 }
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const engines=process.env.ENGINES?.split(',')||['webkit','chromium'];const results=[];
 for(let e of engines){
- const browser=await pw[e].launch(e==='chromium'?{...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{}),headless:true,args:['--enable-webgl',...(process.platform==='darwin'?['--use-angle=metal']:[])]}:{headless:true});
+ const browser=await pw[e].launch(e==='chromium'?{...(process.env.CHROME_EXECUTABLE?{executablePath:process.env.CHROME_EXECUTABLE}:{}),headless:true,args:['--enable-webgl']}:{headless:true});
  try {
  for(let repeat=1;repeat<=Number(process.env.REPEATS||1);repeat++){
   for(let mode of (process.env.MODES||'webgl').split(','))for(let v of (process.env.VARIANTS||'old,opt').split(',')){

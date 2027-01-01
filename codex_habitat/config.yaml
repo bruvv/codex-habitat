@@ -37,6 +37,7 @@ options:
   terminal_scrollback: 5000
   terminal_theme: dark
   terminal_renderer: webgl
+  terminal_client: legacy
   session_persistence: true
   preserve_terminal_history: true
   patch_compatibility_mode: true
@@ -62,6 +63,7 @@ schema:
   terminal_scrollback: int(1000,50000)
   terminal_theme: list(dark|light)
   terminal_renderer: list(webgl|canvas|dom)
+  terminal_client: list(modern|legacy)
   session_persistence: bool
   preserve_terminal_history: bool
   patch_compatibility_mode: bool

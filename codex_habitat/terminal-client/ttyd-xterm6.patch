@@ -1,0 +1,150 @@
+--- a/src/components/terminal/xterm/index.ts
++++ b/src/components/terminal/xterm/index.ts
+@@ -1,7 +1,6 @@
+ import { bind } from 'decko';
+ import type { IDisposable, ITerminalOptions } from '@xterm/xterm';
+ import { Terminal } from '@xterm/xterm';
+-import { CanvasAddon } from '@xterm/addon-canvas';
+ import { WebglAddon } from '@xterm/addon-webgl';
+ import { FitAddon } from '@xterm/addon-fit';
+ import { WebLinksAddon } from '@xterm/addon-web-links';
+@@ -85,7 +84,6 @@
+     private fitAddon = new FitAddon();
+     private overlayAddon = new OverlayAddon();
+     private webglAddon?: WebglAddon;
+-    private canvasAddon?: CanvasAddon;
+     private zmodemAddon?: ZmodemAddon;
+
+     private socket?: WebSocket;
+@@ -178,7 +176,9 @@
+         register(
+             terminal.onResize(({ cols, rows }) => {
+                 const msg = JSON.stringify({ columns: cols, rows: rows });
+-                this.socket?.send(this.textEncoder.encode(Command.RESIZE_TERMINAL + msg));
++                if (this.socket?.readyState === WebSocket.OPEN) {
++                    this.socket.send(this.textEncoder.encode(Command.RESIZE_TERMINAL + msg));
++                }
+                 if (this.resizeOverlay) overlayAddon.showOverlay(`${cols}x${rows}`, 300);
+             })
+         );
+@@ -199,21 +199,22 @@
+
+     @bind
+     public writeData(data: string | Uint8Array) {
+-        const { terminal, textEncoder } = this;
++        const { terminal, textEncoder, socket } = this;
+         const { limit, highWater, lowWater } = this.options.flowControl;
+
+         this.written += data.length;
+         if (this.written > limit) {
+             terminal.write(data, () => {
++                if (socket !== this.socket) return;
+                 this.pending = Math.max(this.pending - 1, 0);
+-                if (this.pending < lowWater) {
+-                    this.socket?.send(textEncoder.encode(Command.RESUME));
++                if (this.pending < lowWater && socket?.readyState === WebSocket.OPEN) {
++                    socket.send(textEncoder.encode(Command.RESUME));
+                 }
+             });
+             this.pending++;
+             this.written = 0;
+-            if (this.pending > highWater) {
+-                this.socket?.send(textEncoder.encode(Command.PAUSE));
++            if (this.pending > highWater && socket?.readyState === WebSocket.OPEN) {
++                socket.send(textEncoder.encode(Command.PAUSE));
+             }
+         } else {
+             terminal.write(data);
+@@ -240,6 +241,7 @@
+
+     @bind
+     public connect() {
++        this.written = this.pending = 0;
+         this.socket = new WebSocket(this.options.wsUrl, ['tty']);
+         const { socket, register } = this;
+
+@@ -455,65 +457,30 @@
+     @bind
+     private setRendererType(value: RendererType) {
+         const { terminal } = this;
+-        const disposeCanvasRenderer = () => {
+-            try {
+-                this.canvasAddon?.dispose();
+-            } catch {
+-                // ignore
+-            }
+-            this.canvasAddon = undefined;
+-        };
++        // xterm.js 6 removed the experimental Canvas addon. The stock ttyd
++        // client is still available for the explicit Canvas preference.
+         const disposeWebglRenderer = () => {
+-            try {
+-                this.webglAddon?.dispose();
+-            } catch {
+-                // ignore
+-            }
++            this.webglAddon?.dispose();
+             this.webglAddon = undefined;
+         };
+-        const enableCanvasRenderer = () => {
+-            if (this.canvasAddon) return;
+-            this.canvasAddon = new CanvasAddon();
++        if (value !== 'webgl') {
+             disposeWebglRenderer();
+-            try {
+-                this.terminal.loadAddon(this.canvasAddon);
+-                console.log('[ttyd] canvas renderer loaded');
+-            } catch (e) {
+-                console.log('[ttyd] canvas renderer could not be loaded, falling back to dom renderer', e);
+-                disposeCanvasRenderer();
+-            }
+-        };
+-        const enableWebglRenderer = () => {
+-            if (this.webglAddon) return;
+-            this.webglAddon = new WebglAddon();
+-            disposeCanvasRenderer();
+-            try {
+-                this.webglAddon.onContextLoss(() => {
+-                    this.webglAddon?.dispose();
+-                });
+-                terminal.loadAddon(this.webglAddon);
+-                console.log('[ttyd] WebGL renderer loaded');
+-            } catch (e) {
+-                console.log('[ttyd] WebGL renderer could not be loaded, falling back to canvas renderer', e);
++            console.log('[ttyd] DOM renderer loaded');
++            return;
++        }
++        if (this.webglAddon) return;
++        try {
++            const addon = new WebglAddon();
++            this.webglAddon = addon;
++            addon.onContextLoss(() => {
+                 disposeWebglRenderer();
+-                enableCanvasRenderer();
+-            }
+-        };
+-
+-        switch (value) {
+-            case 'canvas':
+-                enableCanvasRenderer();
+-                break;
+-            case 'webgl':
+-                enableWebglRenderer();
+-                break;
+-            case 'dom':
+-                disposeWebglRenderer();
+-                disposeCanvasRenderer();
+-                console.log('[ttyd] dom renderer loaded');
+-                break;
+-            default:
+-                break;
++                console.log('[ttyd] WebGL context lost, DOM renderer loaded');
++            });
++            terminal.loadAddon(addon);
++            console.log('[ttyd] WebGL renderer loaded');
++        } catch (e) {
++            disposeWebglRenderer();
++            console.log('[ttyd] WebGL unavailable, DOM renderer loaded', e);
+         }
+     }
+ }

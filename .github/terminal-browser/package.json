@@ -1,0 +1,1 @@
+{"name":"codex-habitat-browser-tests","private":true,"version":"1.0.0","dependencies":{"playwright":"1.66.1","ws":"8.23.4"}}

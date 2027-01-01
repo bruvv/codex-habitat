@@ -26,7 +26,13 @@ configuration:
     name: Terminal renderer
     description: >-
       WebGL is the default. Try Canvas or DOM if your browser or GPU has
-      rendering problems. This changes browser rendering only, not Codex.
+      rendering problems. Canvas uses the legacy client automatically. This
+      changes browser rendering only, not Codex.
+  terminal_client:
+    name: Terminal client
+    description: >-
+      Legacy is the default ttyd client. Choose Modern to try xterm.js 6 with
+      WebGL and a DOM fallback.
   session_persistence:
     name: Session persistence
     description: >-

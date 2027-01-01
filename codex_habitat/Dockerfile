@@ -3,6 +3,13 @@
 # one). The base image is Home Assistant's multi-arch manifest, so this one
 # FROM serves both amd64 and aarch64.
 ARG BUILD_FROM=ghcr.io/home-assistant/base:3.23@sha256:b9916671d3df931e47f2f90a219520e091b364c3a05a6d54dc5c9e1545bccf0b
+FROM --platform=$BUILDPLATFORM ${BUILD_FROM} AS terminal-builder
+# Compile the pinned browser frontend during the image build, never on a user's HA.
+# Only the self-contained HTML is copied into the runtime image.
+RUN apk add --no-cache ca-certificates curl npm patch
+COPY terminal-client /build/terminal-client
+RUN sh /build/terminal-client/build.sh /tmp/ttyd-xterm6.html
+
 FROM ${BUILD_FROM}
 
 # Supervisor passes BUILD_ARCH. BuildKit sets TARGETARCH, which lets a plain
@@ -93,6 +100,7 @@ COPY migrate-memory.sh /usr/local/bin/codex-habitat-migrate-memory
 COPY session.sh /usr/local/bin/codex-habitat-session
 COPY AGENTS.md.template /usr/local/share/codex-habitat/AGENTS.md.template
 COPY prepare-terminal-client.mjs terminal-history-rail.js /usr/local/share/codex-habitat/
+COPY --from=terminal-builder /tmp/ttyd-xterm6.html /usr/local/share/codex-habitat/ttyd-xterm6.html
 COPY codex-habitat-ha /usr/local/bin/codex-habitat-ha
 COPY codex-habitat-bluetooth.mjs codex-habitat-registry.mjs codex-habitat-dashboard.mjs codex-habitat-diagnostics.mjs /usr/local/bin/
 COPY codex-habitat-mcp.mjs /usr/local/bin/
