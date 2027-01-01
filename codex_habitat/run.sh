@@ -31,6 +31,12 @@ esac
 FONT_SIZE="$(bashio::config 'terminal_font_size')"
 SCROLLBACK="$(bashio::config 'terminal_scrollback')"
 THEME="$(bashio::config 'terminal_theme')"
+TERMINAL_RENDERER="$(bashio::config 'terminal_renderer' 'webgl')"
+case "${TERMINAL_RENDERER}" in
+  webgl|canvas|dom) ;;
+  *) TERMINAL_RENDERER=webgl ;;
+esac
+
 PERSIST="$(bashio::config 'session_persistence')"
 PRESERVE_HISTORY="$(bashio::config 'preserve_terminal_history')"
 PATCH_COMPATIBILITY_MODE="$(bashio::config 'patch_compatibility_mode')"
@@ -159,6 +165,7 @@ if [ -n "${REQUESTED_REASONING_EFFORT:-}" ]; then
 fi
 bashio::log.info "Reasoning effort: ${REASONING_EFFORT}."
 bashio::log.info "Terminal history mode: ${TERMINAL_MODE}."
+bashio::log.info "Terminal renderer: ${TERMINAL_RENDERER}."
 bashio::log.info "First-time sign-in uses the Codex Habitat device-code method by default."
 if [ "${PATCH_COMPATIBILITY_MODE}" = "true" ]; then
   bashio::log.info "Patch compatibility mode: true (new Codex sessions start with sandbox danger-full-access)."
@@ -185,18 +192,13 @@ else
   bashio::log.info "Codex memories: false (default; Codex keeps any setting made with /memories)."
 fi
 
-# ttyd bundles its browser client in its executable.  Extract its matching
-# page, then add one deliberately small scroll rail.  The sed replacement
-# contains no ampersands: in sed replacements an ampersand expands to the
-# matched HTML, which previously corrupted the injected markup and scripts.
+# Extract the exact client bundled in the pinned ttyd executable. If the
+# embedded layout changes, fall back to ttyd's own page instead of serving a
+# partially modified client.
 GZIP_OFFSET="$(LC_ALL=C grep -abo $'\x1f\x8b\x08' /usr/local/bin/ttyd | head -n 1 | LC_ALL=C cut -d: -f1 || true)"
 if [ -n "${GZIP_OFFSET}" ]; then
-  dd if=/usr/local/bin/ttyd bs=1 skip="${GZIP_OFFSET}" 2>/dev/null | gzip -dc 2>/dev/null > "${TERMINAL_INDEX}" || true
-
-  if [ -s "${TERMINAL_INDEX}" ] && grep -q '</html>' "${TERMINAL_INDEX}"; then
-    sed -i "s/fontSize:13,/scrollback:${SCROLLBACK},fontSize:13,/" "${TERMINAL_INDEX}"
-    sed -i 's@</head>@<style id="codex-habitat-history-rail-style">#terminal-container{padding-right:34px!important}.codex-habitat-history-rail{position:fixed;z-index:1000;top:6px;right:4px;bottom:6px;width:28px;display:flex;flex-direction:column;gap:4px;padding:2px;box-sizing:border-box;background:#20242d;border-left:1px solid #63543a}.codex-habitat-history-rail button{height:25px;padding:0;border:1px solid #6b5734;border-radius:5px;background:#3a3225;color:#f6c66f;font:700 17px/1 sans-serif}.codex-habitat-history-track{position:relative;flex:1;min-height:44px;border-radius:6px;background:#15191f;touch-action:none;cursor:ns-resize}.codex-habitat-history-thumb{position:absolute;left:3px;right:3px;top:3px;height:48px;border-radius:5px;background:#e6a23c;box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}</style></head>@' "${TERMINAL_INDEX}"
-    sed -i 's@</body>@<script id="codex-habitat-history-rail-script">(()=>{let retry;const start=()=>{const term=window.term;if(!term){return}if(document.getElementById("codex-habitat-history-rail")){clearInterval(retry);return}const rail=document.createElement("div");const up=document.createElement("button");const down=document.createElement("button");const track=document.createElement("div");const thumb=document.createElement("div");rail.id="codex-habitat-history-rail";rail.className="codex-habitat-history-rail";up.type="button";down.type="button";up.textContent="↑";down.textContent="↓";up.setAttribute("aria-label","Scroll terminal history up");down.setAttribute("aria-label","Scroll terminal history down");track.className="codex-habitat-history-track";thumb.className="codex-habitat-history-thumb";track.appendChild(thumb);rail.append(up,track,down);document.body.appendChild(rail);const send=delta=>{const el=term.element;if(el){el.dispatchEvent(new WheelEvent("wheel",{bubbles:true,cancelable:true,deltaY:delta}))}};const buffer=()=>term.buffer.active;const sync=()=>{const b=buffer();const range=b.baseY;const h=track.clientHeight;const th=Math.max(28,Math.min(h,h*((term.rows||1)/Math.max(b.length,1))));const space=Math.max(0,h-th);thumb.style.height=th+"px";thumb.style.transform="translateY("+(range?space*b.viewportY/range:0)+"px)"};const move=y=>{const b=buffer();const r=track.getBoundingClientRect();const f=Math.max(0,Math.min(1,(y-r.top)/r.height));if(b.baseY){term.scrollLines(Math.round(f*b.baseY)-b.viewportY)}else{send(f<.5?-360:360)}sync()};up.addEventListener("click",()=>{if(buffer().baseY){term.scrollLines(-20)}else{send(-360)}sync()});down.addEventListener("click",()=>{if(buffer().baseY){term.scrollLines(20)}else{send(360)}sync()});let drag=false;track.addEventListener("pointerdown",e=>{drag=true;track.setPointerCapture(e.pointerId);move(e.clientY);e.preventDefault()});track.addEventListener("pointermove",e=>{if(drag){move(e.clientY)}});track.addEventListener("pointerup",()=>{drag=false});track.addEventListener("pointercancel",()=>{drag=false});term.onScroll(sync);window.addEventListener("resize",sync);setInterval(sync,250);sync();clearInterval(retry)};retry=setInterval(start,100);start()})();</script></body>@' "${TERMINAL_INDEX}"
+  tail -c "+$((GZIP_OFFSET + 1))" /usr/local/bin/ttyd | gzip -dc 2>/dev/null > "${TERMINAL_INDEX}" || true
+  if node /usr/local/share/codex-habitat/prepare-terminal-client.mjs "${TERMINAL_INDEX}" "${SCROLLBACK}"; then
     TTYD_INDEX_ARGS=(--index "${TERMINAL_INDEX}")
     bashio::log.info "Enabled terminal history rail."
   else
@@ -236,6 +238,7 @@ exec /usr/local/bin/ttyd \
   --debug 3 \
   --terminal-type xterm-256color \
   --client-option "macOptionClickForcesSelection=true" \
+  --client-option "rendererType=${TERMINAL_RENDERER}" \
   --client-option "fontSize=${FONT_SIZE}" \
   --client-option "scrollback=${SCROLLBACK}" \
   --client-option "theme=${TERMINAL_THEME}" \
