@@ -87,9 +87,13 @@ try {
       const states = await request('get_states');
       const state = states.find(s => s.entity_id === entity);
       if (state && !(state.state === 'unavailable' && state.attributes?.restored === true)) fail('Entity has a live state.');
+      // Core versions before occupancy sensor support omit the field entirely.
+      // Each supported field is serialized for every area, even when unset.
+      const areaSensorFields = ['temperature_entity_id', 'humidity_entity_id'];
+      if (areas.some(a => Object.hasOwn(a, 'occupancy_entity_id'))) areaSensorFields.push('occupancy_entity_id');
       for (const a of areas) {
-        for (const field of ['temperature_entity_id', 'humidity_entity_id', 'occupancy_entity_id']) {
-          if (!Object.hasOwn(a, field)) fail('Could not verify area sensor references.');
+        for (const field of areaSensorFields) {
+          if (!Object.hasOwn(a, field) || (a[field] !== null && (typeof a[field] !== 'string' || !entityId.test(a[field])))) fail('Could not verify area sensor references.');
           if (a[field] === entity) fail('Entity is referenced by an area.');
         }
       }

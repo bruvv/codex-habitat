@@ -86,6 +86,23 @@ finish a task.
    blocker, the next real trigger, and the trace or state that will confirm it.
    Don't claim it works just because the YAML passed validation.
 
+## Escalate Codex Habitat blockers
+
+When an authorized Home Assistant task is blocked by a Codex Habitat helper
+bug or missing capability, investigate the installed helper and the upstream
+source before handing the task back. If the limitation is reproducible and
+fixable, prepare the smallest upstream change in a separate checkout with
+synthetic regression tests. Follow the repository's contribution instructions.
+When the user has authorized repository contributions for such blockers and
+repository access is available, open a pull request automatically and give the
+user its link and the remaining installation or verification steps. Otherwise
+prepare the patch and request authorization to submit it. Use generic examples
+and never include private household configuration, identifiers, logs, or tokens
+in the pull request. Preserve permission checks, confirmation gates and safety
+validation. Do not patch installed tools, bypass controls, merge, or deploy an
+update without the required authorization. If no safe fix or repository access
+is available, explain the specific blocker and the available next step.
+
 ## Example: music didn't start
 
 "Why didn't the music start? Fix it.", "Waarom ging de muziek niet aan? Los het

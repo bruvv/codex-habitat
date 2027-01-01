@@ -50,6 +50,10 @@ const mock = `
 let saved = 'auto';
 const registryId = '1234567890abcdef1234567890abcdef';
 const areaFixture = {area_id:'lounge',name:'Lounge',temperature_entity_id:null,humidity_entity_id:process.env.FIXTURE_AREA_REF ? 'example.orphan' : 'sensor.retired',occupancy_entity_id:null};
+if (process.env.FIXTURE_LEGACY_AREA) delete areaFixture.occupancy_entity_id;
+if (process.env.FIXTURE_MISSING_AREA_FIELD) delete areaFixture[process.env.FIXTURE_MISSING_AREA_FIELD];
+if (process.env.FIXTURE_OCCUPANCY_REF) areaFixture.occupancy_entity_id='example.orphan';
+if (process.env.FIXTURE_INVALID_AREA_FIELD) areaFixture.temperature_entity_id=['sensor.fixture'];
 let lookups = 0;
 let orphan = {id:registryId,modified_at:100,entity_id:'example.orphan',config_entry_id:null,config_subentry_id:null,device_id:null,disabled_by:null};
 const entryId = '01234567890123456789012345';
@@ -73,7 +77,10 @@ globalThis.WebSocket = class {
       if (process.env.FIXTURE_REJECT === 'true') { this.emit({type:'result',id:msg.id,success:false,error:{code:'fixture_rejection'}}); return; }
       let result;
       switch(msg.type) {
-        case 'config/area_registry/list': result=[areaFixture]; break;
+        case 'config/area_registry/list':
+          result=[areaFixture];
+          if (process.env.FIXTURE_MIXED_AREA_SCHEMA) result.push({area_id:'other', temperature_entity_id:null, humidity_entity_id:null});
+          break;
         case 'config/area_registry/update':
           if (msg.area_id !== 'lounge') throw Error('Unexpected area');
           for (const field of ['temperature_entity_id','humidity_entity_id']) if (field in msg && !process.env.FIXTURE_IGNORED) areaFixture[field]=msg[field];
@@ -204,6 +211,15 @@ try {
   const registry = (args, opts) => script('codex-habitat-registry.mjs', args, opts);
   check(registry(remove,{FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
   check(registry(confirm),0,/"removed": true/);
+  check(registry(remove,{FIXTURE_LEGACY_AREA:'true',FIXTURE_NO_REMOVE:'true'}),0,/"removed": false/);
+  check(registry(confirm,{FIXTURE_LEGACY_AREA:'true'}),0,/"removed": true/);
+  check(registry(confirm,{FIXTURE_LEGACY_AREA:'true',FIXTURE_AREA_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
+  check(registry(confirm,{FIXTURE_OCCUPANCY_REF:'true',FIXTURE_NO_REMOVE:'true'}),1,/referenced by an area/);
+  for (const field of ['humidity_entity_id','temperature_entity_id']) {
+    check(registry(confirm,{FIXTURE_MISSING_AREA_FIELD:field,FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  }
+  check(registry(confirm,{FIXTURE_MIXED_AREA_SCHEMA:'true',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
+  check(registry(confirm,{FIXTURE_INVALID_AREA_FIELD:'true',FIXTURE_NO_REMOVE:'true'}),1,/verify area sensor references/);
   check(registry([...remove,'--confirm','00000000000000000000000000000000']),1,/identity/);
   check(registry([...remove,'--confirm','invalid']),1,/arguments/);
   check(registry(confirm,review),1,/disabled/);
