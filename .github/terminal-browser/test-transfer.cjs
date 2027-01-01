@@ -1,7 +1,7 @@
 // Headless synthetic tests only. Never launch AppKit/browser processes on Darwin.
 if (process.platform !== 'linux') throw Error('Run terminal browser tests on isolated Linux only.');
 const assert = require('node:assert/strict');
-const {mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync} = require('node:fs');
+const {mkdtempSync, writeFileSync, readFileSync, rmSync} = require('node:fs');
 const {tmpdir} = require('node:os');
 const {join} = require('node:path');
 const {spawn, spawnSync} = require('node:child_process');
@@ -29,7 +29,12 @@ async function port() {
     const s = net.createServer(); s.listen(0,'127.0.0.1'); await once(s,'listening');
     const p=s.address().port; await new Promise(r=>s.close(r)); return p;
 }
-function fileMatches(path) {return existsSync(path) && readFileSync(path).equals(data);}
+function fileMatches(path) {
+    // rz creates mode-0600 files as the container user; verify the bytes inside
+    // that disposable container rather than changing file permissions.
+    const result=spawnSync('docker',['exec',container,'cat',path]);
+    return result.status===0&&result.stdout.equals(data);
+}
 async function fixture(browser, engine, persistent=false) {
     const work=join(root,engine+(persistent?'-tmux':'-transfer')); require('node:fs').mkdirSync(work);
     writeFileSync(join(work,'zdownload.bin'),data); writeFileSync(join(work,'tdownload.bin'),data);
