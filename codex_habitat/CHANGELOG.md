@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.12.1
+
+- Fix orphan-entity previews and confirmed removal on Home Assistant Core versions with the legacy area registry, including 2026.12.4. Keep all ownership, live-state, reference and confirmation checks; reject incomplete or malformed schemas.
+- Update the bundled Codex workspace guide to investigate genuine helper limitations and prepare tested pull requests for review when authorized, without bypassing controls or automatically deploying changes.
+
 ## 1.12.0
 
 - Inspect, assign and clear an area's temperature and humidity sensors with permission checks and registry readback.
