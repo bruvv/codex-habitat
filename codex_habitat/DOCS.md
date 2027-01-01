@@ -174,6 +174,10 @@ The `codex-habitat-ha` helper supports:
 - `switch-turn-on <entity_id>` calls the native switch action for one explicit switch and returns the state reported by Home Assistant. The reported state does not confirm physical operation.
 - `areas`, `media-devices`, and `device-info <entity_id>` inspect media-player/remote devices and their area assignments.
 - `device-area <entity_id> <area_id>` assigns the entire device to an existing area and verifies the result; conflicting entity-area overrides prevent the change.
+- `area-sensors <area_id>` reads configured temperature and humidity entity assignments.
+- `area-sensor <area_id> <temperature|humidity> <entity_id|->` sets one available sensor of the matching device class or clears the assignment with `-`. The update requires control access and verifies the registry readback.
+- `entity-remove-orphan <entity_id>` checks one registry entry without removing it. It refuses entries with a configured owner, attached device, disabled status, live state, area sensor assignment or Home Assistant related items (such as automations, scripts and scenes). A missing or failed related-items check also stops removal. Check dashboards, dynamic templates, external systems and YAML integrations manually; missing state is not proof the entity is unused.
+- Only after reviewing those references and obtaining approval for that specific entity, run `entity-remove-orphan <entity_id> --confirm <registry_id>` with the ID from the preview. It repeats the checks, verifies the same registry identity, removes one entry and verifies its absence. Both invocations require control access; no restart is needed.
 - `bluetooth-info <entry_id>` and `bluetooth-mode <entry_id> <auto|active|passive>` inspect or change a loaded local `hci` adapter through native options flows. The adapter must support passive scanning and expose the mode options form. Changes verify both the saved mode and runtime requested mode; actual scanning may differ from the requested mode.
 
 Entity IDs, device IDs, and area IDs are supplied by the caller or read from

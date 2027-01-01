@@ -27,6 +27,11 @@ Commands:
   device-info <entity_id>        Read a media device and its entity area assignments.
   device-area <entity_id> <area_id>
                                  Assign its device to an existing area and verify.
+  area-sensors <area_id>         Read the area temperature and humidity sensor assignments.
+  area-sensor <area_id> <temperature|humidity> <entity_id|->
+                                 Set or clear one area sensor and verify.
+  entity-remove-orphan <entity_id> [--confirm <registry_id>]
+                                 Preview; confirm the same entry to remove it and verify.
   dashboard-get <default|url_path> <new.json>
                                  Read dashboard config into a new working file.
   dashboard-save <default|url_path> <new.json> <baseline.json>
@@ -149,12 +154,17 @@ case "${1:-}" in
       printf '%s\n' "$response" | jq '{entity_id,state,last_changed,attributes:(.attributes | {current_position,min,max,step,mode,friendly_name,app_name,source,is_volume_muted,volume_level,supported_features,supported_color_modes,entity_id,brightness,configuration,transition,initial_transition,sleep_transition,last_triggered,current})}'
     done
     ;;
-  areas|media-devices|device-info|device-area)
-    if [ "$1" = device-area ]; then require_control; else require_read; fi
+  areas|media-devices|device-info|device-area|area-sensors|area-sensor|entity-remove-orphan)
+    case "$1" in
+      device-area|area-sensor|entity-remove-orphan) require_control ;;
+      *) require_read ;;
+    esac
     case "$1" in
       areas|media-devices) expected=1 ;;
-      device-info) expected=2 ;;
+      device-info|area-sensors) expected=2 ;;
+      entity-remove-orphan) if [ "$#" -eq 4 ]; then expected=4; else expected=2; fi ;;
       device-area) expected=3 ;;
+      area-sensor) expected=4 ;;
     esac
     if [ "$#" -ne "$expected" ]; then usage >&2; exit 64; fi
     node "${HELPER_DIR}/codex-habitat-registry.mjs" "$@"
